@@ -1,0 +1,159 @@
+import { useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { Icon, type IconName } from '@/components/ui/icon';
+import { Button } from '@/components/ui/primitives';
+import { colors, radius, spacing } from '@/constants/theme';
+import { useWorkspace } from '@/lib/workspace-context';
+import type { CollaboratorRole, Task } from '@/lib/types';
+
+import { taskPermissions } from './permissions';
+
+type Mode = 'menu' | 'rename' | 'move' | 'delete';
+
+function collectTaskIds(tasks: Task[], taskId: string) {
+  const ids = new Set([taskId]);
+  let added = true;
+  while (added) {
+    added = false;
+    tasks.forEach((task) => {
+      if (task.parentId && ids.has(task.parentId) && !ids.has(task.id)) {
+        ids.add(task.id);
+        added = true;
+      }
+    });
+  }
+  return ids;
+}
+
+function isWithinScope(tasks: Task[], candidateId: string, rootId: string) {
+  let cursor = tasks.find((task) => task.id === candidateId);
+  while (cursor) {
+    if (cursor.id === rootId) return true;
+    cursor = cursor.parentId ? tasks.find((task) => task.id === cursor?.parentId) : undefined;
+  }
+  return false;
+}
+
+export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Task; open: boolean; onClose: () => void; onDeleted?: () => void }) {
+  const { tasks, comments, shares, breadcrumbFor, toggleTask, renameTask, moveTask, deleteTask } = useWorkspace();
+  const [mode, setMode] = useState<Mode>('menu');
+  const [draft, setDraft] = useState(task.title);
+
+  const role: CollaboratorRole = task.ownerId === 'me' ? 'owner' : task.role ?? 'contributor';
+  const share = shares.find((item) => item.ownerId === task.ownerId && (item.collaboratorId === 'me' || item.rootTaskId === task.id));
+  const isShareRoot = shares.some((item) => item.rootTaskId === task.id);
+  const permissions = taskPermissions(task, role, 'me', isShareRoot);
+  const affectedIds = useMemo(() => collectTaskIds(tasks, task.id), [task.id, tasks]);
+  const hasChildren = affectedIds.size > 1;
+  const hasCommentsByOthers = comments.some((comment) => affectedIds.has(comment.taskId) && comment.authorId !== 'me');
+  const canMove = permissions.move && (role !== 'contributor' || !hasChildren);
+  const canDelete = permissions.delete && (role !== 'contributor' || (!hasChildren && !hasCommentsByOthers));
+  const commentCount = comments.filter((comment) => affectedIds.has(comment.taskId)).length;
+  const blockedIds = affectedIds;
+  const moveTargets = tasks.filter((candidate) => {
+    if (candidate.ownerId !== task.ownerId || blockedIds.has(candidate.id) || candidate.id === task.parentId) return false;
+    return !share || task.ownerId === 'me' || isWithinScope(tasks, candidate.id, share.rootTaskId);
+  });
+
+  const close = () => {
+    setMode('menu');
+    onClose();
+  };
+
+  const saveRename = () => {
+    const title = draft.trim();
+    if (!title || title === task.title) return;
+    renameTask(task.id, title);
+    close();
+  };
+
+  const confirmDelete = () => {
+    deleteTask(task.id);
+    close();
+    onDeleted?.();
+  };
+
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+      <Pressable accessibilityLabel="Close task actions" style={styles.overlay} onPress={close}>
+        <Pressable accessibilityRole="none" onPress={(event) => event.stopPropagation()} style={styles.dialog}>
+          <View style={styles.header}>
+            <View style={styles.headerCopy}>
+              <Text accessibilityRole="header" style={styles.eyebrow}>{mode === 'menu' ? 'Task actions' : mode === 'rename' ? 'Rename task' : mode === 'move' ? 'Move task' : 'Delete task'}</Text>
+              <Text numberOfLines={2} style={styles.taskTitle}>{task.title}</Text>
+            </View>
+            <Pressable accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={18} color={colors.inkMuted} /></Pressable>
+          </View>
+
+          {mode === 'menu' ? (
+            <View style={styles.menu}>
+              {permissions.rename && <ActionRow icon="edit" label="Rename task" detail="Change this task’s title" onPress={() => setMode('rename')} />}
+              {canMove && <ActionRow icon="folder" label="Move task" detail="Choose another accessible parent" onPress={() => setMode('move')} />}
+              {permissions.complete && <ActionRow icon="check" label={task.completed ? 'Reopen task' : 'Mark as completed'} detail="Keep its subtasks unchanged" onPress={() => { toggleTask(task.id); close(); }} />}
+              {canDelete && <ActionRow icon="trash" label="Delete task" detail="Permanently remove this branch" danger onPress={() => setMode('delete')} />}
+            </View>
+          ) : null}
+
+          {mode === 'rename' ? (
+            <View style={styles.form}>
+              <Text style={styles.label}>Task title</Text>
+              <TextInput autoFocus accessibilityLabel="Task title" value={draft} onChangeText={setDraft} onSubmitEditing={saveRename} maxLength={200} selectTextOnFocus style={styles.input} />
+              <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Back</Button><Button variant="primary" disabled={!draft.trim() || draft.trim() === task.title} onPress={saveRename}>Save title</Button></View>
+            </View>
+          ) : null}
+
+          {mode === 'move' ? (
+            <View style={styles.form}>
+              <Text style={styles.help}>Choose the task that should contain this branch.</Text>
+              <ScrollView style={styles.destinations} contentContainerStyle={styles.destinationList}>
+                {moveTargets.map((candidate) => (
+                  <Pressable key={candidate.id} accessibilityLabel={`Move to ${candidate.title}`} onPress={() => { moveTask(task.id, candidate.id); close(); }} style={({ pressed }) => [styles.destination, pressed && styles.pressed]}>
+                    <View style={styles.destinationIcon}><Icon name="folder" size={18} color={colors.leaf} /></View>
+                    <View style={styles.destinationCopy}><Text numberOfLines={1} style={styles.destinationTitle}>{candidate.title}</Text><Text numberOfLines={1} style={styles.destinationPath}>{breadcrumbFor(candidate.id).map((item) => item.title).join(' / ')}</Text></View>
+                    <Icon name="chevronRight" size={17} color={colors.inkMuted} />
+                  </Pressable>
+                ))}
+                {!moveTargets.length && <Text style={styles.empty}>There are no other accessible destinations for this task.</Text>}
+              </ScrollView>
+              <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Back</Button></View>
+            </View>
+          ) : null}
+
+          {mode === 'delete' ? (
+            <View style={styles.form}>
+              <View style={styles.warning}><View style={styles.warningIcon}><Icon name="trash" size={21} color={colors.danger} /></View><Text style={styles.warningText}>This permanently removes {affectedIds.size} {affectedIds.size === 1 ? 'task' : 'tasks'} and {commentCount} {commentCount === 1 ? 'comment' : 'comments'}. This can’t be undone.</Text></View>
+              <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Cancel</Button><Button variant="danger" onPress={confirmDelete}>Delete task</Button></View>
+            </View>
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function ActionRow({ icon, label, detail, danger, onPress }: { icon: IconName; label: string; detail: string; danger?: boolean; onPress: () => void }) {
+  const color = danger ? colors.danger : colors.ink;
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}>
+      <View style={[styles.menuIcon, danger && styles.menuIconDanger]}><Icon name={icon} size={19} color={danger ? colors.danger : colors.leaf} /></View>
+      <View style={styles.menuCopy}><Text style={[styles.menuLabel, { color }]}>{label}</Text><Text style={styles.menuDetail}>{detail}</Text></View>
+      <Icon name="chevronRight" size={17} color={colors.inkMuted} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+  dialog: { width: '100%', maxWidth: 480, maxHeight: '86%', backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.lineStrong, padding: spacing.xl, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 28, elevation: 12 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg }, headerCopy: { flex: 1, minWidth: 0 },
+  eyebrow: { color: colors.leaf, fontSize: 12, lineHeight: 16, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.9 }, taskTitle: { color: colors.syntaxFunction, fontSize: 20, lineHeight: 27, fontWeight: '800', marginTop: 4 },
+  close: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
+  menu: { marginTop: spacing.xl, borderTopWidth: 1, borderTopColor: colors.line }, menuRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: spacing.md },
+  menuIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.leafSoft, alignItems: 'center', justifyContent: 'center' }, menuIconDanger: { backgroundColor: colors.dangerSoft }, menuCopy: { flex: 1 }, menuLabel: { fontSize: 15, lineHeight: 20, fontWeight: '800' }, menuDetail: { color: colors.inkMuted, fontSize: 12, lineHeight: 17, marginTop: 2 },
+  form: { marginTop: spacing.xl }, label: { color: colors.ink, fontSize: 13, fontWeight: '800', marginBottom: spacing.sm }, input: { minHeight: 50, borderWidth: 1.5, borderColor: colors.leaf, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, paddingHorizontal: spacing.md, color: colors.syntaxFunction, fontSize: 16 },
+  help: { color: colors.inkMuted, fontSize: 13, lineHeight: 19, marginBottom: spacing.md }, destinations: { maxHeight: 330, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line }, destinationList: { paddingVertical: spacing.xs }, destination: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }, destinationIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.leafSoft, alignItems: 'center', justifyContent: 'center' }, destinationCopy: { flex: 1, minWidth: 0 }, destinationTitle: { color: colors.syntaxFunction, fontSize: 14, fontWeight: '700' }, destinationPath: { color: colors.inkMuted, fontSize: 11, marginTop: 3 },
+  empty: { color: colors.inkMuted, fontSize: 13, lineHeight: 19, textAlign: 'center', paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
+  warning: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft, padding: spacing.lg }, warningIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, warningText: { flex: 1, color: colors.ink, fontSize: 14, lineHeight: 21 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xl }, pressed: { opacity: 0.66 },
+});

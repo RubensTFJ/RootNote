@@ -1,0 +1,10 @@
+appId: app.rootnote.mobile
+---
+- launchApp
+- assertVisible: "My Tasks"
+- tapOn: "Launch RootNote beta"
+- assertVisible: "Conversation"
+- tapOn: "Add a subtask"
+- inputText: "Run mobile QA"
+- pressKey: Enter
+- assertVisible: "Run mobile QA"

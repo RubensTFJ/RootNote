@@ -1,0 +1,74 @@
+{
+  "expo": {
+    "name": "RootNote",
+    "slug": "rootnote",
+    "version": "1.0.8",
+    "orientation": "default",
+    "icon": "./assets/images/rootnote-icon.png",
+    "scheme": "rootnote",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/images/rootnote-icon.png",
+      "bundleIdentifier": "app.rootnote.mobile",
+      "supportsTablet": true,
+      "associatedDomains": [
+        "applinks:app.rootnote.example"
+      ]
+    },
+    "android": {
+      "package": "app.rootnote.mobile",
+      "versionCode": 9,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#CDEA8B",
+        "foregroundImage": "./assets/images/rootnote-foreground.png",
+        "monochromeImage": "./assets/images/rootnote-foreground.png"
+      },
+      "predictiveBackGestureEnabled": true,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "app.rootnote.example",
+              "pathPrefix": "/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/rootnote-favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#10271F",
+          "image": "./assets/images/rootnote-splash.png",
+          "imageWidth": 128
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "ad4c26af-6e7d-41e7-9b70-cc40b566a79c"
+      }
+    },
+    "owner": "rubenstfj"
+  }
+}
