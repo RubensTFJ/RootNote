@@ -1,5 +1,4 @@
 import * as Clipboard from 'expo-clipboard';
-import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -9,6 +8,7 @@ import type { ShareInvitation, Task } from '@/lib/types';
 import { useWorkspace } from '@/lib/workspace-context';
 import { Button, StatusPill } from '@/components/ui/primitives';
 import { Icon } from '@/components/ui/icon';
+import { invitationUrl } from '@/lib/app-url';
 import { TaskActionsDialog } from './task-actions-dialog';
 
 export function TaskHeader({ task, completedCount, totalCount, onAdd }: { task: Task; completedCount: number; totalCount: number; onAdd: () => void }) {
@@ -19,7 +19,7 @@ export function TaskHeader({ task, completedCount, totalCount, onAdd }: { task: 
   const [actionsOpen, setActionsOpen] = useState(false);
   const [role, setRole] = useState<'editor' | 'contributor'>('editor');
   const canGoBack = Boolean(task.parentId) || task.ownerId !== 'me';
-  const goToParent = () => task.parentId ? router.push(`/task/${task.parentId}`) : router.push('/shared');
+  const goToParent = () => task.parentId ? router.replace(`/task/${task.parentId}`) : router.replace('/shared');
 
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
@@ -48,8 +48,7 @@ function ShareDialog({ open, task, role, setRole, onClose }: { open: boolean; ta
   const [invitation, setInvitation] = useState<ShareInvitation | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const appUrl = process.env.EXPO_PUBLIC_ROOTNOTE_APP_URL?.replace(/\/$/, '');
-  const invitationLink = invitation ? (appUrl ? `${appUrl}/invite/${encodeURIComponent(invitation.rawToken)}` : Linking.createURL(`/invite/${invitation.rawToken}`)) : '';
+  const invitationLink = invitation ? invitationUrl(invitation.rawToken) : '';
 
   const close = () => { setInvitation(null); setCopied(false); setError(null); onClose(); };
   const chooseRole = (nextRole: 'editor' | 'contributor') => {

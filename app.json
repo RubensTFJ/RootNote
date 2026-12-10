@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "app.rootnote.mobile",
-      "versionCode": 9,
+      "versionCode": 10,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#CDEA8B",

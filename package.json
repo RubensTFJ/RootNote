@@ -60,7 +60,9 @@
     "test:watch": "jest --watch",
     "test:e2e:web": "playwright test",
     "assets": "node scripts/generate-assets.mjs",
-    "export:web": "expo export --platform web"
+    "export:web": "expo export --platform web",
+    "deploy:web": "bash scripts/deploy-web.sh",
+    "build:apk": "bash scripts/build-android-apk.sh"
   },
   "jest": {
     "preset": "jest-expo",

@@ -13,7 +13,7 @@ type Props = {
   secondExpanded?: boolean;
   collapsedSecondSize?: number;
 };
-const clamp = (value: number) => Math.min(0.75, Math.max(0.25, value));
+const clamp = (value: number, axis: Props['axis']) => Math.min(axis === 'vertical' ? 0.65 : 0.75, Math.max(0.25, value));
 
 export function ResizableSplitView({ first, second, axis, storageKey = 'default', secondCollapsed = false, secondExpanded = false, collapsedSecondSize = 64 }: Props) {
   const [ratio, setRatio] = useState(0.5);
@@ -28,18 +28,19 @@ export function ResizableSplitView({ first, second, axis, storageKey = 'default'
     AsyncStorage.getItem(`rootnote:split:${Platform.OS}:${storageKey}`).then((stored) => {
       const value = Number(stored);
       if (value >= 0.25 && value <= 0.75) {
-        ratioRef.current = value;
-        setRatio(value);
+        const safe = clamp(value, axis);
+        ratioRef.current = safe;
+        setRatio(safe);
       }
     }).catch(() => undefined);
-  }, [storageKey]);
+  }, [axis, storageKey]);
 
   const update = useCallback((next: number) => {
-    const safe = clamp(next);
+    const safe = clamp(next, axis);
     ratioRef.current = safe;
     setRatio(safe);
     return safe;
-  }, []);
+  }, [axis]);
 
   const commit = useCallback((next: number) => {
     const safe = update(next);

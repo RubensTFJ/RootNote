@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { BackHandler, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell } from '@/components/app-shell';
@@ -14,11 +14,24 @@ import { useWorkspace } from '@/lib/workspace-context';
 export default function TaskRoute() {
   const { taskId } = useLocalSearchParams<{ taskId: string }>();
   const { width } = useWindowDimensions();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { taskById } = useWorkspace();
   const { commentsCollapsed, setCommentsCollapsed } = useUiPreferences();
   const [commentInputFocused, setCommentInputFocused] = useState(false);
   const task = taskById(taskId);
+  const parentTaskId = task?.parentId;
+  const taskOwnerId = task?.ownerId;
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || (!parentTaskId && taskOwnerId === 'me') || !taskOwnerId) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (parentTaskId) router.replace(`/task/${parentTaskId}`);
+      else router.replace('/shared');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [parentTaskId, router, taskOwnerId]);
 
   if (!task) {
     return <AppShell><View style={styles.notFound}><Text style={styles.notFoundTitle}>This task isn’t available</Text><Text style={styles.notFoundCopy}>It may have been deleted, moved, or shared access may have changed.</Text></View></AppShell>;

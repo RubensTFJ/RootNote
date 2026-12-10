@@ -6,6 +6,7 @@ import { createShareInvitation as createShareInvitationRemote } from '@/features
 import { createTask as createTaskRemote, deleteTask as deleteTaskRemote, moveTask as moveTaskRemote, updateTask as updateTaskRemote } from '@/features/tasks/api';
 
 import { demoComments, demoProfiles, demoShares, demoTasks } from './demo-data';
+import { authenticatedUserChanged } from './auth-session';
 import { isPreviewMode } from './supabase/config';
 import type { Database } from './supabase/database.types';
 import { supabase } from './supabase/client';
@@ -324,9 +325,11 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
     void initializeSession();
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
+      const previousUserId = sessionRef.current?.user.id ?? null;
+      const nextUserId = nextSession?.user.id ?? null;
       sessionRef.current = nextSession;
       setSession(nextSession);
-      setDataReady(false);
+      if (authenticatedUserChanged(previousUserId, nextUserId)) setDataReady(false);
       setAuthReady(true);
     });
     return () => { active = false; subscription.subscription.unsubscribe(); };

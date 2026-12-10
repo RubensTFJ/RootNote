@@ -1,7 +1,6 @@
-import Constants, { AppOwnership } from 'expo-constants';
 import { type Href, usePathname, useRouter } from 'expo-router';
-import { type PropsWithChildren, useEffect, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { type PropsWithChildren, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
@@ -21,11 +20,9 @@ const nav: NavItem[] = [
 export function AppShell({ children }: PropsWithChildren) {
   const { width } = useWindowDimensions();
   const desktop = width >= 920;
-  const expoGoAndroid = Platform.OS === 'android' && Constants.appOwnership === AppOwnership.Expo;
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [expoGoKeyboardHeight, setExpoGoKeyboardHeight] = useState(0);
   const { childrenOf, profiles, shares, taskById, userEmail } = useWorkspace();
   const sharedWithMe = shares.filter((share) => share.collaboratorId === 'me');
   const favorites = [
@@ -37,13 +34,6 @@ export function AppShell({ children }: PropsWithChildren) {
     router.push(href as Href);
   };
 
-  useEffect(() => {
-    if (!expoGoAndroid) return;
-    const show = Keyboard.addListener('keyboardDidShow', (event) => setExpoGoKeyboardHeight(event.endCoordinates.height));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setExpoGoKeyboardHeight(0));
-    return () => { show.remove(); hide.remove(); };
-  }, [expoGoAndroid]);
-
   if (!desktop) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.mobileShell}>
@@ -54,11 +44,9 @@ export function AppShell({ children }: PropsWithChildren) {
           </View>
           <Pressable accessibilityLabel="Open settings" onPress={() => go('/settings')}><Avatar profile={profiles.me} size={34} /></Pressable>
         </View>
-        {Platform.OS === 'ios' ? (
-          <KeyboardAvoidingView behavior="padding" style={styles.mobileContent}>{children}</KeyboardAvoidingView>
-        ) : (
-          <View style={[styles.mobileContent, expoGoAndroid && expoGoKeyboardHeight > 0 && { paddingBottom: expoGoKeyboardHeight }]}>{children}</View>
-        )}
+        {Platform.OS === 'web'
+          ? <View style={styles.mobileContent}>{children}</View>
+          : <KeyboardAvoidingView behavior="padding" style={styles.mobileContent}>{children}</KeyboardAvoidingView>}
         <MobileDrawer open={drawerOpen} pathname={pathname} sharedCount={sharedWithMe.length} onClose={() => setDrawerOpen(false)} onGo={go} />
       </SafeAreaView>
     );
