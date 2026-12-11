@@ -14,8 +14,8 @@ export type Database = {
     Functions: {
       create_task: { Args: { p_parent_id: string; p_title: string }; Returns: Database['public']['Tables']['tasks']['Row'] };
       update_task: { Args: { p_task_id: string; p_expected_version: number; p_patch: Json }; Returns: Database['public']['Tables']['tasks']['Row'] };
-      reorder_task: { Args: { p_task_id: string; p_expected_version: number; p_before_id?: string; p_after_id?: string }; Returns: Database['public']['Tables']['tasks']['Row'] };
-      move_task: { Args: { p_task_id: string; p_expected_version: number; p_new_parent_id: string; p_before_id?: string; p_after_id?: string }; Returns: Database['public']['Tables']['tasks']['Row'] };
+      reorder_task: { Args: { p_task_id: string; p_expected_version: number; p_before_id?: string | null; p_after_id?: string | null }; Returns: Database['public']['Tables']['tasks']['Row'] };
+      move_task: { Args: { p_task_id: string; p_expected_version: number; p_new_parent_id: string; p_before_id?: string | null; p_after_id?: string | null }; Returns: Database['public']['Tables']['tasks']['Row'] };
       get_task_delete_impact: { Args: { p_task_id: string }; Returns: { task_count: number; comment_count: number }[] };
       delete_task: { Args: { p_task_id: string; p_expected_version: number }; Returns: { task_count: number; comment_count: number }[] };
       create_comment: { Args: { p_task_id: string; p_body: string }; Returns: Database['public']['Tables']['comments']['Row'] };
@@ -30,6 +30,7 @@ export type Database = {
       revoke_share_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
       change_collaborator_role: { Args: { p_share_id: string; p_role: 'editor' | 'contributor' }; Returns: Database['public']['Tables']['task_shares']['Row'] };
       revoke_task_share: { Args: { p_share_id: string }; Returns: undefined };
+      leave_task_share: { Args: { p_share_id: string }; Returns: undefined };
     };
     Enums: { collaborator_role: 'editor' | 'contributor' };
     CompositeTypes: Record<string, never>;

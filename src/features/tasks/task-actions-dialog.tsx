@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -7,9 +8,10 @@ import { colors, radius, spacing } from '@/constants/theme';
 import { useWorkspace } from '@/lib/workspace-context';
 import type { CollaboratorRole, Task } from '@/lib/types';
 
+import { getMoveTargetMatchScore } from './move-target-search';
 import { taskPermissions } from './permissions';
 
-type Mode = 'menu' | 'rename' | 'move' | 'delete';
+type Mode = 'menu' | 'rename' | 'move' | 'delete' | 'leave';
 
 function collectTaskIds(tasks: Task[], taskId: string) {
   const ids = new Set([taskId]);
@@ -36,12 +38,16 @@ function isWithinScope(tasks: Task[], candidateId: string, rootId: string) {
 }
 
 export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Task; open: boolean; onClose: () => void; onDeleted?: () => void }) {
-  const { tasks, comments, shares, breadcrumbFor, toggleTask, renameTask, moveTask, deleteTask } = useWorkspace();
+  const router = useRouter();
+  const { tasks, comments, shares, breadcrumbFor, toggleTask, renameTask, moveTask, reorderTask, deleteTask, leaveSharedTask } = useWorkspace();
   const [mode, setMode] = useState<Mode>('menu');
   const [draft, setDraft] = useState(task.title);
+  const [moveQuery, setMoveQuery] = useState('');
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   const role: CollaboratorRole = task.ownerId === 'me' ? 'owner' : task.role ?? 'contributor';
-  const share = shares.find((item) => item.ownerId === task.ownerId && (item.collaboratorId === 'me' || item.rootTaskId === task.id));
+  const sharedMembership = task.ownerId === 'me' ? undefined : shares.find((item) => item.collaboratorId === 'me' && isWithinScope(tasks, task.id, item.rootTaskId));
   const isShareRoot = shares.some((item) => item.rootTaskId === task.id);
   const permissions = taskPermissions(task, role, 'me', isShareRoot);
   const affectedIds = useMemo(() => collectTaskIds(tasks, task.id), [task.id, tasks]);
@@ -53,11 +59,29 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
   const blockedIds = affectedIds;
   const moveTargets = tasks.filter((candidate) => {
     if (candidate.ownerId !== task.ownerId || blockedIds.has(candidate.id) || candidate.id === task.parentId) return false;
-    return !share || task.ownerId === 'me' || isWithinScope(tasks, candidate.id, share.rootTaskId);
+    return !sharedMembership || isWithinScope(tasks, candidate.id, sharedMembership.rootTaskId);
   });
+  const moveNeedle = moveQuery.trim().toLocaleLowerCase();
+  const visibleMoveTargets = moveTargets.map((candidate, originalIndex) => {
+    if (!moveNeedle) return { candidate, score: 0, originalIndex };
+    const path = breadcrumbFor(candidate.id).map((item) => item.title).join(' / ');
+    const score = getMoveTargetMatchScore(candidate.title, path, moveNeedle);
+    return score === null ? null : { candidate, score, originalIndex };
+  }).filter((match): match is { candidate: Task; score: number; originalIndex: number } => match !== null)
+    .sort((left, right) => left.score - right.score || left.originalIndex - right.originalIndex)
+    .map(({ candidate }) => candidate);
+  const siblings = useMemo(() => tasks
+    .filter((candidate) => candidate.parentId === task.parentId && candidate.completed === task.completed)
+    .sort((left, right) => left.position - right.position || left.id.localeCompare(right.id)), [task.completed, task.parentId, tasks]);
+  const siblingIndex = siblings.findIndex((candidate) => candidate.id === task.id);
+  const canMoveUp = permissions.reorder && siblingIndex > 0;
+  const canMoveDown = permissions.reorder && siblingIndex >= 0 && siblingIndex < siblings.length - 1;
+  const sharedRoot = sharedMembership ? tasks.find((candidate) => candidate.id === sharedMembership.rootTaskId) : undefined;
 
   const close = () => {
     setMode('menu');
+    setMoveQuery('');
+    setLeaveError(null);
     onClose();
   };
 
@@ -74,25 +98,55 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
     onDeleted?.();
   };
 
+  const changeOrder = (direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? siblingIndex - 1 : siblingIndex + 1;
+    if (siblingIndex < 0 || targetIndex < 0 || targetIndex >= siblings.length) return;
+    const remaining = siblings.filter((candidate) => candidate.id !== task.id);
+    const beforeId = remaining[targetIndex - 1]?.id ?? null;
+    const afterId = remaining[targetIndex]?.id ?? null;
+    reorderTask(task.id, beforeId, afterId);
+    close();
+  };
+
+  const confirmLeave = async () => {
+    if (!sharedMembership || leaving) return;
+    setLeaving(true);
+    setLeaveError(null);
+    try {
+      await leaveSharedTask(sharedMembership.id);
+      setLeaving(false);
+      close();
+      router.replace('/shared');
+    } catch {
+      setLeaving(false);
+      setLeaveError('The shared task could not be left. Check your connection and try again.');
+    }
+  };
+
+  const heading = mode === 'menu' ? 'Task actions' : mode === 'rename' ? 'Rename task' : mode === 'move' ? 'Move task' : mode === 'delete' ? 'Delete task' : 'Leave shared task';
+
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
       <Pressable accessibilityLabel="Close task actions" style={styles.overlay} onPress={close}>
         <Pressable accessibilityRole="none" onPress={(event) => event.stopPropagation()} style={styles.dialog}>
           <View style={styles.header}>
             <View style={styles.headerCopy}>
-              <Text accessibilityRole="header" style={styles.eyebrow}>{mode === 'menu' ? 'Task actions' : mode === 'rename' ? 'Rename task' : mode === 'move' ? 'Move task' : 'Delete task'}</Text>
+              <Text accessibilityRole="header" style={styles.eyebrow}>{heading}</Text>
               <Text numberOfLines={2} style={styles.taskTitle}>{task.title}</Text>
             </View>
             <Pressable accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={18} color={colors.inkMuted} /></Pressable>
           </View>
 
           {mode === 'menu' ? (
-            <View style={styles.menu}>
+            <ScrollView style={styles.menu}>
               {permissions.rename && <ActionRow icon="edit" label="Rename task" detail="Change this task’s title" onPress={() => setMode('rename')} />}
-              {canMove && <ActionRow icon="folder" label="Move task" detail="Choose another accessible parent" onPress={() => setMode('move')} />}
+              {canMove && <ActionRow icon="folder" label="Move task" detail="Choose another accessible parent" onPress={() => { setMoveQuery(''); setMode('move'); }} />}
+              {canMoveUp && <ActionRow icon="arrowUp" label="Move up in list" detail="Place this task before the previous task" onPress={() => changeOrder('up')} />}
+              {canMoveDown && <ActionRow icon="arrowDown" label="Move down in list" detail="Place this task after the next task" onPress={() => changeOrder('down')} />}
               {permissions.complete && <ActionRow icon="check" label={task.completed ? 'Reopen task' : 'Mark as completed'} detail="Keep its subtasks unchanged" onPress={() => { toggleTask(task.id); close(); }} />}
               {canDelete && <ActionRow icon="trash" label="Delete task" detail="Permanently remove this branch" danger onPress={() => setMode('delete')} />}
-            </View>
+              {sharedMembership && <ActionRow icon="logOut" label="Leave shared task" detail={`Remove “${sharedRoot?.title ?? 'this branch'}” from your account`} danger onPress={() => setMode('leave')} />}
+            </ScrollView>
           ) : null}
 
           {mode === 'rename' ? (
@@ -106,8 +160,9 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
           {mode === 'move' ? (
             <View style={styles.form}>
               <Text style={styles.help}>Choose the task that should contain this branch.</Text>
-              <ScrollView style={styles.destinations} contentContainerStyle={styles.destinationList}>
-                {moveTargets.map((candidate) => (
+              <View style={styles.moveSearch}><Icon name="search" size={19} color={colors.inkMuted} /><TextInput accessibilityLabel="Search move destinations" value={moveQuery} onChangeText={setMoveQuery} autoCapitalize="none" autoCorrect={false} placeholder="Search tasks or paths…" placeholderTextColor={colors.inkMuted} style={styles.moveSearchInput} />{moveQuery ? <Pressable accessibilityLabel="Clear destination search" onPress={() => setMoveQuery('')}><Icon name="close" size={17} color={colors.inkMuted} /></Pressable> : null}</View>
+              <ScrollView style={styles.destinations} contentContainerStyle={styles.destinationList} keyboardShouldPersistTaps="handled">
+                {visibleMoveTargets.map((candidate) => (
                   <Pressable key={candidate.id} accessibilityLabel={`Move to ${candidate.title}`} onPress={() => { moveTask(task.id, candidate.id); close(); }} style={({ pressed }) => [styles.destination, pressed && styles.pressed]}>
                     <View style={styles.destinationIcon}><Icon name="folder" size={18} color={colors.leaf} /></View>
                     <View style={styles.destinationCopy}><Text numberOfLines={1} style={styles.destinationTitle}>{candidate.title}</Text><Text numberOfLines={1} style={styles.destinationPath}>{breadcrumbFor(candidate.id).map((item) => item.title).join(' / ')}</Text></View>
@@ -115,6 +170,7 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
                   </Pressable>
                 ))}
                 {!moveTargets.length && <Text style={styles.empty}>There are no other accessible destinations for this task.</Text>}
+                {Boolean(moveTargets.length) && !visibleMoveTargets.length && <Text style={styles.empty}>No accessible destinations match “{moveQuery.trim()}”.</Text>}
               </ScrollView>
               <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Back</Button></View>
             </View>
@@ -124,6 +180,14 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
             <View style={styles.form}>
               <View style={styles.warning}><View style={styles.warningIcon}><Icon name="trash" size={21} color={colors.danger} /></View><Text style={styles.warningText}>This permanently removes {affectedIds.size} {affectedIds.size === 1 ? 'task' : 'tasks'} and {commentCount} {commentCount === 1 ? 'comment' : 'comments'}. This can’t be undone.</Text></View>
               <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Cancel</Button><Button variant="danger" onPress={confirmDelete}>Delete task</Button></View>
+            </View>
+          ) : null}
+
+          {mode === 'leave' ? (
+            <View style={styles.form}>
+              <View style={styles.warning}><View style={styles.warningIcon}><Icon name="logOut" size={21} color={colors.danger} /></View><Text style={styles.warningText}>This removes “{sharedRoot?.title ?? task.title}” and its visible branch from your account. The owner’s tasks are not deleted.</Text></View>
+              {leaveError && <Text accessibilityRole="alert" style={styles.error}>{leaveError}</Text>}
+              <View style={styles.actions}><Button variant="ghost" disabled={leaving} onPress={() => setMode('menu')}>Cancel</Button><Button variant="danger" loading={leaving} onPress={() => void confirmLeave()}>Leave shared task</Button></View>
             </View>
           ) : null}
         </Pressable>
@@ -149,11 +213,12 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.lg }, headerCopy: { flex: 1, minWidth: 0 },
   eyebrow: { color: colors.leaf, fontSize: 12, lineHeight: 16, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.9 }, taskTitle: { color: colors.syntaxFunction, fontSize: 20, lineHeight: 27, fontWeight: '800', marginTop: 4 },
   close: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' },
-  menu: { marginTop: spacing.xl, borderTopWidth: 1, borderTopColor: colors.line }, menuRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: spacing.md },
+  menu: { marginTop: spacing.xl, borderTopWidth: 1, borderTopColor: colors.line, flexShrink: 1 }, menuRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: spacing.md },
   menuIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.leafSoft, alignItems: 'center', justifyContent: 'center' }, menuIconDanger: { backgroundColor: colors.dangerSoft }, menuCopy: { flex: 1 }, menuLabel: { fontSize: 15, lineHeight: 20, fontWeight: '800' }, menuDetail: { color: colors.inkMuted, fontSize: 12, lineHeight: 17, marginTop: 2 },
   form: { marginTop: spacing.xl }, label: { color: colors.ink, fontSize: 13, fontWeight: '800', marginBottom: spacing.sm }, input: { minHeight: 50, borderWidth: 1.5, borderColor: colors.leaf, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, paddingHorizontal: spacing.md, color: colors.syntaxFunction, fontSize: 16 },
-  help: { color: colors.inkMuted, fontSize: 13, lineHeight: 19, marginBottom: spacing.md }, destinations: { maxHeight: 330, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line }, destinationList: { paddingVertical: spacing.xs }, destination: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }, destinationIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.leafSoft, alignItems: 'center', justifyContent: 'center' }, destinationCopy: { flex: 1, minWidth: 0 }, destinationTitle: { color: colors.syntaxFunction, fontSize: 14, fontWeight: '700' }, destinationPath: { color: colors.inkMuted, fontSize: 11, marginTop: 3 },
+  help: { color: colors.inkMuted, fontSize: 13, lineHeight: 19, marginBottom: spacing.md }, moveSearch: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radius.md, backgroundColor: colors.surfaceMuted, paddingHorizontal: spacing.md, marginBottom: spacing.md }, moveSearchInput: { flex: 1, minHeight: 44, color: colors.syntaxFunction, fontSize: 14 }, destinations: { maxHeight: 330, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line }, destinationList: { paddingVertical: spacing.xs }, destination: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }, destinationIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.leafSoft, alignItems: 'center', justifyContent: 'center' }, destinationCopy: { flex: 1, minWidth: 0 }, destinationTitle: { color: colors.syntaxFunction, fontSize: 14, fontWeight: '700' }, destinationPath: { color: colors.inkMuted, fontSize: 11, marginTop: 3 },
   empty: { color: colors.inkMuted, fontSize: 13, lineHeight: 19, textAlign: 'center', paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
+  error: { color: colors.danger, backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md, fontSize: 12, lineHeight: 18 },
   warning: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, borderRadius: radius.md, backgroundColor: colors.dangerSoft, padding: spacing.lg }, warningIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }, warningText: { flex: 1, color: colors.ink, fontSize: 14, lineHeight: 21 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xl }, pressed: { opacity: 0.66 },
 });

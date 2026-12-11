@@ -3,7 +3,7 @@ import * as Linking from 'expo-linking';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Controller, type Control, type Resolver, useForm } from 'react-hook-form';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/logo';
@@ -87,6 +87,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
     setMessage(null);
     setServerError('Check the highlighted fields, then try again.');
   };
+  const submitForm = () => { void handleSubmit(submit, invalid)(); };
 
   const title = mode === 'sign-in' ? 'Welcome back' : mode === 'sign-up' ? 'Grow your first branch' : 'Reset your password';
   const description = mode === 'sign-in' ? 'Sign in to pick up where you left off.' : mode === 'sign-up' ? 'One private task tree, ready to share only where you choose.' : 'Enter your email and we’ll send a secure reset link.';
@@ -99,8 +100,8 @@ export function AuthCard({ mode }: { mode: Mode }) {
           <Text style={styles.eyebrow}>RootNote account</Text><Text style={[styles.title, compact && styles.titleCompact]}>{title}</Text><Text style={[styles.description, compact && styles.descriptionCompact]}>{description}</Text>
           {isPreviewMode && <View style={styles.previewNotice}><Text style={styles.previewText}>Preview mode is active. Submit any valid-looking details to enter the demo workspace.</Text></View>}
           {mode === 'sign-up' && <Field control={control} name="displayName" label="Display name" placeholder="Alex Morgan" error={errors.displayName?.message} autoCapitalize="words" />}
-          <Field control={control} name="email" label="Email" placeholder="you@example.com" error={errors.email?.message} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
-          {mode !== 'reset' && <Field control={control} name="password" label="Password" placeholder={mode === 'sign-up' ? 'At least 12 characters' : 'Your password'} error={errors.password?.message} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} />}
+          <Field control={control} name="email" label="Email" placeholder="you@example.com" error={errors.email?.message} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" returnKeyType={mode === 'reset' ? 'done' : 'next'} onSubmitEditing={Platform.OS === 'web' && mode === 'reset' ? submitForm : undefined} />
+          {mode !== 'reset' && <Field control={control} name="password" label="Password" placeholder={mode === 'sign-up' ? 'At least 12 characters' : 'Your password'} error={errors.password?.message} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} returnKeyType="done" onSubmitEditing={Platform.OS === 'web' ? submitForm : undefined} />}
           {serverError && <Text accessibilityRole="alert" style={styles.errorBanner}>{serverError}</Text>}
           {message && <Text accessibilityRole="alert" style={styles.successBanner}>{message}</Text>}
           <Button accessibilityLabel={mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : 'Send reset link'} variant="primary" loading={isSubmitting} onPress={handleSubmit(submit, invalid)}>{mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : 'Send reset link'}</Button>

@@ -17,10 +17,10 @@
     },
     "android": {
       "package": "app.rootnote.mobile",
-      "versionCode": 10,
+      "versionCode": 11,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#CDEA8B",
+        "backgroundColor": "#07101F",
         "foregroundImage": "./assets/images/rootnote-foreground.png",
         "monochromeImage": "./assets/images/rootnote-foreground.png"
       },
@@ -52,7 +52,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#10271F",
+          "backgroundColor": "#07101F",
           "image": "./assets/images/rootnote-splash.png",
           "imageWidth": 128
         }

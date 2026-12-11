@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
@@ -104,6 +104,13 @@ export function CommentsPane({ taskId, flush = false, collapsible = false, colla
                 accessibilityLabel="Add a comment"
                 value={draft}
                 onChangeText={setDraft}
+                onKeyPress={(event) => {
+                  const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean };
+                  if (Platform.OS === 'web' && key.key === 'Enter' && !key.shiftKey) {
+                    event.preventDefault();
+                    submit();
+                  }
+                }}
                 multiline
                 maxLength={10_000}
                 placeholder="Add context, an update, or a question…"

@@ -1,6 +1,6 @@
 import { type Href, usePathname, useRouter } from 'expo-router';
-import { type PropsWithChildren, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { type PropsWithChildren, useEffect, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
@@ -23,6 +23,7 @@ export function AppShell({ children }: PropsWithChildren) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [keyboardAvoidanceEnabled, setKeyboardAvoidanceEnabled] = useState(true);
   const { childrenOf, profiles, shares, taskById, userEmail } = useWorkspace();
   const sharedWithMe = shares.filter((share) => share.collaboratorId === 'me');
   const favorites = [
@@ -33,6 +34,15 @@ export function AppShell({ children }: PropsWithChildren) {
     setDrawerOpen(false);
     router.push(href as Href);
   };
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, () => setKeyboardAvoidanceEnabled(true));
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardAvoidanceEnabled(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   if (!desktop) {
     return (
@@ -46,7 +56,7 @@ export function AppShell({ children }: PropsWithChildren) {
         </View>
         {Platform.OS === 'web'
           ? <View style={styles.mobileContent}>{children}</View>
-          : <KeyboardAvoidingView behavior="padding" style={styles.mobileContent}>{children}</KeyboardAvoidingView>}
+          : <KeyboardAvoidingView behavior="padding" enabled={keyboardAvoidanceEnabled} style={styles.mobileContent}>{children}</KeyboardAvoidingView>}
         <MobileDrawer open={drawerOpen} pathname={pathname} sharedCount={sharedWithMe.length} onClose={() => setDrawerOpen(false)} onGo={go} />
       </SafeAreaView>
     );

@@ -11,6 +11,8 @@ const icons = {
   menu: { ios: 'line.3.horizontal', android: 'menu', web: 'menu' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   chevronDown: { ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' },
+  arrowUp: { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' },
+  arrowDown: { ios: 'arrow.down', android: 'arrow_downward', web: 'arrow_downward' },
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
   more: { ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' },
   share: { ios: 'square.and.arrow.up', android: 'ios_share', web: 'share' },

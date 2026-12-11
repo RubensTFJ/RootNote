@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppShell } from '@/components/app-shell';
@@ -16,22 +16,38 @@ export default function TaskRoute() {
   const { width } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { taskById } = useWorkspace();
+  const { shares, taskById } = useWorkspace();
   const { commentsCollapsed, setCommentsCollapsed } = useUiPreferences();
   const [commentInputFocused, setCommentInputFocused] = useState(false);
   const task = taskById(taskId);
   const parentTaskId = task?.parentId;
   const taskOwnerId = task?.ownerId;
+  const accessibleParentId = parentTaskId && taskById(parentTaskId) ? parentTaskId : null;
+  const isSharedRoot = Boolean(task && shares.some((share) => share.collaboratorId === 'me' && share.rootTaskId === task.id));
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || (!parentTaskId && taskOwnerId === 'me') || !taskOwnerId) return;
+    if (Platform.OS !== 'android' || !taskOwnerId) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (parentTaskId) router.replace(`/task/${parentTaskId}`);
-      else router.replace('/shared');
-      return true;
+      if (Keyboard.isVisible()) {
+        Keyboard.dismiss();
+        return true;
+      }
+      if (accessibleParentId) {
+        router.replace(`/task/${accessibleParentId}`);
+        return true;
+      }
+      if (isSharedRoot || taskOwnerId !== 'me') {
+        router.replace('/shared');
+        return true;
+      }
+      if (router.canGoBack()) {
+        router.back();
+        return true;
+      }
+      return false;
     });
     return () => subscription.remove();
-  }, [parentTaskId, router, taskOwnerId]);
+  }, [accessibleParentId, isSharedRoot, router, taskOwnerId]);
 
   if (!task) {
     return <AppShell><View style={styles.notFound}><Text style={styles.notFoundTitle}>This task isn’t available</Text><Text style={styles.notFoundCopy}>It may have been deleted, moved, or shared access may have changed.</Text></View></AppShell>;

@@ -1,9 +1,10 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { createComment as createCommentRemote, deleteComment as deleteCommentRemote, updateComment as updateCommentRemote } from '@/features/comments/api';
-import { createShareInvitation as createShareInvitationRemote } from '@/features/sharing/api';
-import { createTask as createTaskRemote, deleteTask as deleteTaskRemote, moveTask as moveTaskRemote, updateTask as updateTaskRemote } from '@/features/tasks/api';
+import { createShareInvitation as createShareInvitationRemote, leaveTaskShare as leaveTaskShareRemote } from '@/features/sharing/api';
+import { createTask as createTaskRemote, deleteTask as deleteTaskRemote, moveTask as moveTaskRemote, reorderTask as reorderTaskRemote, updateTask as updateTaskRemote } from '@/features/tasks/api';
 
 import { demoComments, demoProfiles, demoShares, demoTasks } from './demo-data';
 import { authenticatedUserChanged } from './auth-session';
@@ -18,7 +19,9 @@ type Action =
   | { type: 'add-task'; parentId: string; title: string }
   | { type: 'rename-task'; taskId: string; title: string }
   | { type: 'move-task'; taskId: string; parentId: string }
+  | { type: 'reorder-task'; taskId: string; beforeId: string | null; afterId: string | null }
   | { type: 'delete-task'; taskId: string }
+  | { type: 'leave-share'; shareId: string }
   | { type: 'add-comment'; taskId: string; body: string }
   | { type: 'update-comment'; commentId: string; body: string }
   | { type: 'delete-comment'; commentId: string };
@@ -48,10 +51,12 @@ type WorkspaceValue = {
   addComment: (taskId: string, body: string) => MaybePromise;
   renameTask: (taskId: string, title: string) => MaybePromise;
   moveTask: (taskId: string, parentId: string) => MaybePromise;
+  reorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => MaybePromise;
   deleteTask: (taskId: string) => MaybePromise;
   updateComment: (commentId: string, body: string) => MaybePromise;
   deleteComment: (commentId: string) => MaybePromise;
   createInvitation: (taskId: string, role: 'editor' | 'contributor') => Promise<ShareInvitation>;
+  leaveSharedTask: (shareId: string) => Promise<void>;
   updateProfile: (displayName: string) => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -103,11 +108,29 @@ function reducer(state: State, action: Action): State {
       const position = (siblings.at(-1)?.position ?? 0) + 100;
       return { ...state, tasks: state.tasks.map((task) => task.id === moving.id ? { ...task, parentId: parent.id, position, version: task.version + 1, updatedAt: new Date().toISOString(), remotelyUpdated: false } : task) };
     }
+    case 'reorder-task': {
+      const moving = state.tasks.find((task) => task.id === action.taskId);
+      const before = action.beforeId ? state.tasks.find((task) => task.id === action.beforeId) : undefined;
+      const after = action.afterId ? state.tasks.find((task) => task.id === action.afterId) : undefined;
+      if (!moving) return state;
+      const position = before && after ? Math.floor((before.position + after.position) / 2) : before ? before.position + 100 : after ? after.position - 100 : moving.position;
+      return { ...state, tasks: state.tasks.map((task) => task.id === moving.id ? { ...task, position, version: task.version + 1, updatedAt: new Date().toISOString(), remotelyUpdated: false } : task) };
+    }
     case 'delete-task': {
       const deleting = state.tasks.find((task) => task.id === action.taskId);
       if (!deleting?.parentId) return state;
       const deletedIds = collectTaskIds(state.tasks, deleting.id);
       return { ...state, tasks: state.tasks.filter((task) => !deletedIds.has(task.id)), comments: state.comments.filter((comment) => !deletedIds.has(comment.taskId)) };
+    }
+    case 'leave-share': {
+      const share = state.shares.find((item) => item.id === action.shareId && item.collaboratorId === 'me');
+      if (!share) return state;
+      const removedIds = collectTaskIds(state.tasks, share.rootTaskId);
+      return {
+        tasks: state.tasks.filter((task) => !removedIds.has(task.id)),
+        comments: state.comments.filter((comment) => !removedIds.has(comment.taskId)),
+        shares: state.shares.filter((item) => item.id !== share.id),
+      };
     }
     case 'add-comment': {
       const body = action.body.trim();
@@ -172,11 +195,13 @@ function PreviewWorkspaceProvider({ children }: PropsWithChildren) {
     addTask: (parentId, title) => dispatch({ type: 'add-task', parentId, title }),
     renameTask: (taskId, title) => dispatch({ type: 'rename-task', taskId, title }),
     moveTask: (taskId, parentId) => dispatch({ type: 'move-task', taskId, parentId }),
+    reorderTask: (taskId, beforeId, afterId) => dispatch({ type: 'reorder-task', taskId, beforeId, afterId }),
     deleteTask: (taskId) => dispatch({ type: 'delete-task', taskId }),
     addComment: (taskId, body) => dispatch({ type: 'add-comment', taskId, body }),
     updateComment: (commentId, body) => dispatch({ type: 'update-comment', commentId, body }),
     deleteComment: (commentId) => dispatch({ type: 'delete-comment', commentId }),
     createInvitation: async (_taskId, _role) => ({ invitationId: `preview-${Date.now()}`, rawToken: `preview-${Date.now()}`, invitationCode: 'RN-PREVIEW', expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString() }),
+    leaveSharedTask: async (shareId) => dispatch({ type: 'leave-share', shareId }),
     updateProfile: async (displayName) => setProfiles((current) => ({ ...current, me: profileFrom('me', displayName) })),
     refresh: async () => undefined,
   }), [profiles, state]);
@@ -342,7 +367,19 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     if (!session) return;
+    let previousState = AppState.currentState;
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      const returningToApp = (previousState === 'background' || previousState === 'inactive') && nextState === 'active';
+      previousState = nextState;
+      if (returningToApp) void load();
+    });
+    return () => subscription?.remove();
+  }, [load, session]);
+
+  useEffect(() => {
+    if (!session) return;
     let queued = false;
+    let subscribedOnce = false;
     const refreshSoon = () => {
       if (queued) return;
       queued = true;
@@ -353,7 +390,11 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, refreshSoon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_shares' }, refreshSoon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, refreshSoon)
-      .subscribe();
+      .subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return;
+        if (subscribedOnce) void load();
+        subscribedOnce = true;
+      });
     return () => { void supabase.removeChannel(channel); };
   }, [load, session]);
 
@@ -398,6 +439,10 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
         const resolvedParentId = resolveTaskId(parentId);
         if (task && resolvedParentId) await mutate(() => moveTaskRemote(task.id, task.version, resolvedParentId));
       },
+      reorderTask: async (taskId, beforeId, afterId) => {
+        const task = derived.taskById(taskId);
+        if (task) await mutate(() => reorderTaskRemote(task.id, task.version, beforeId, afterId));
+      },
       deleteTask: async (taskId) => {
         const task = derived.taskById(taskId);
         if (task) await mutate(() => deleteTaskRemote(task.id, task.version));
@@ -415,6 +460,16 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
         const resolvedTaskId = resolveTaskId(taskId);
         if (!resolvedTaskId) throw new Error('The task is not available.');
         return createShareInvitationRemote(resolvedTaskId, role);
+      },
+      leaveSharedTask: async (shareId) => {
+        try {
+          setError(null);
+          await leaveTaskShareRemote(shareId);
+          await load();
+        } catch (mutationError) {
+          setError(errorMessage(mutationError));
+          throw mutationError;
+        }
       },
       updateProfile: async (displayName) => {
         if (!session) throw new Error('Sign in to update your profile.');

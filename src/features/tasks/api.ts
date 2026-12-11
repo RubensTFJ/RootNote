@@ -31,6 +31,12 @@ export async function moveTask(taskId: string, expectedVersion: number, parentId
   return data;
 }
 
+export async function reorderTask(taskId: string, expectedVersion: number, beforeId: string | null, afterId: string | null) {
+  const { data, error } = await supabase.rpc('reorder_task', { p_task_id: taskId, p_expected_version: expectedVersion, p_before_id: beforeId, p_after_id: afterId });
+  if (error) throw error;
+  return data;
+}
+
 export async function deleteTask(taskId: string, expectedVersion: number) {
   const { data, error } = await supabase.rpc('delete_task', { p_task_id: taskId, p_expected_version: expectedVersion });
   if (error) throw error;

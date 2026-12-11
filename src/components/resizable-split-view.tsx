@@ -138,7 +138,16 @@ export function ResizableSplitView({ first, second, axis, storageKey = 'default'
           <View style={[styles.grip, axis === 'vertical' && styles.gripVertical]} />
         </View>
       )}
-      <View testID="split-pane-second" style={[styles.pane, collapsed ? { flex: 0, height: collapsedSecondSize } : { flex: 1 - effectiveRatio }]}>{second}</View>
+      <View
+        testID="split-pane-second"
+        style={[
+          styles.pane,
+          collapsed
+            ? { flexBasis: collapsedSecondSize, flexGrow: 0, flexShrink: 0, height: collapsedSecondSize }
+            : { flex: 1 - effectiveRatio },
+        ]}>
+        {second}
+      </View>
     </View>
   );
 }

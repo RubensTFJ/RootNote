@@ -1,7 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
@@ -26,6 +27,7 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const pathname = usePathname();
+  const webViewport = useMobileWebViewport();
   const { authReady, dataReady, isAuthenticated, isPreview, error, refresh } = useWorkspace();
   const isInvitation = pathname.startsWith('/invite/');
   const isAuthRoute = pathname === '/sign-in' || pathname === '/sign-up' || pathname === '/reset-password';
@@ -33,7 +35,7 @@ function RootNavigator() {
   const isLoading = !authReady || (!isPublicRoute && isAuthenticated && !dataReady);
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, webViewport && { position: 'absolute', top: webViewport.top, left: 0, right: 0, height: webViewport.height, flex: 0 }]}>
       <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#181818' } }}>
         <Stack.Protected guard={isPreview || isAuthenticated}>
           <Stack.Screen name="index" />
@@ -58,6 +60,58 @@ function RootNavigator() {
       ) : null}
     </View>
   );
+}
+
+function useMobileWebViewport() {
+  const [frame, setFrame] = useState<{ height: number; top: number } | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.visualViewport) return;
+    const viewport = window.visualViewport;
+    let animationFrame = 0;
+    let settleTimer = 0;
+
+    const update = () => {
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(() => {
+        const mobileViewport = window.innerWidth < 920 || window.matchMedia('(pointer: coarse)').matches;
+        if (!mobileViewport) {
+          setFrame(null);
+          return;
+        }
+        const next = { height: Math.round(viewport.height), top: Math.round(viewport.pageTop) };
+        setFrame((current) => current?.height === next.height && current.top === next.top ? current : next);
+      });
+    };
+
+    const settleAfterBlur = () => {
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        const active = document.activeElement;
+        const editing = active instanceof HTMLElement && active.matches('input, textarea, [contenteditable="true"]');
+        if (!editing) window.scrollTo(0, 0);
+        update();
+      }, 300);
+      update();
+    };
+
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    document.addEventListener('focusout', settleAfterBlur);
+    update();
+
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      document.removeEventListener('focusout', settleAfterBlur);
+      window.cancelAnimationFrame(animationFrame);
+      window.clearTimeout(settleTimer);
+    };
+  }, []);
+
+  return frame;
 }
 
 function LoadingScreen() {

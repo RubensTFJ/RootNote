@@ -37,3 +37,8 @@ export async function declineShareInvitation(token: string) {
   const { error } = await supabase.rpc('decline_share_invitation', { p_raw_token: token });
   if (error) throw error;
 }
+
+export async function leaveTaskShare(shareId: string) {
+  const { error } = await supabase.rpc('leave_task_share', { p_share_id: shareId });
+  if (error) throw error;
+}

@@ -13,13 +13,20 @@ import { TaskActionsDialog } from './task-actions-dialog';
 
 export function TaskHeader({ task, completedCount, totalCount, onAdd }: { task: Task; completedCount: number; totalCount: number; onAdd: () => void }) {
   const router = useRouter();
+  const { shares, taskById } = useWorkspace();
   const { width } = useWindowDimensions();
   const compact = width < 600;
   const [shareOpen, setShareOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [role, setRole] = useState<'editor' | 'contributor'>('editor');
-  const canGoBack = Boolean(task.parentId) || task.ownerId !== 'me';
-  const goToParent = () => task.parentId ? router.replace(`/task/${task.parentId}`) : router.replace('/shared');
+  const accessibleParentId = task.parentId && taskById(task.parentId) ? task.parentId : null;
+  const isSharedRoot = shares.some((share) => share.collaboratorId === 'me' && share.rootTaskId === task.id);
+  const canGoBack = Boolean(accessibleParentId) || isSharedRoot || task.ownerId !== 'me' || router.canGoBack();
+  const goToParent = () => {
+    if (accessibleParentId) router.replace(`/task/${accessibleParentId}`);
+    else if (isSharedRoot || task.ownerId !== 'me') router.replace('/shared');
+    else if (router.canGoBack()) router.back();
+  };
 
   return (
     <View style={[styles.wrap, compact && styles.wrapCompact]}>
