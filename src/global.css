@@ -24,6 +24,28 @@ body {
 
 * {
   box-sizing: border-box;
+  scrollbar-color: #0b0b0b #252526;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #252526;
+}
+
+*::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  border: 2px solid #252526;
+  border-radius: 999px;
+  background: #0b0b0b;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #000000;
 }
 
 button,
@@ -37,10 +59,27 @@ textarea {
   outline-offset: 2px;
 }
 
+input:focus-visible,
+textarea:focus-visible,
+[contenteditable='true']:focus-visible {
+  outline: none;
+}
+
 [data-testid='split-pane-divider'] {
   cursor: col-resize;
   touch-action: none;
   user-select: none;
+}
+
+[data-testid='reorder-position-target'] {
+  cursor: pointer;
+  transition: background-color 80ms ease;
+}
+
+@media (hover: hover) {
+  [data-testid='reorder-position-target']:hover {
+    background-color: #2a2d2e;
+  }
 }
 
 @media (max-width: 1039px) {

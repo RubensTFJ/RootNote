@@ -23,9 +23,13 @@ export function ResizableSplitView({ first, second, axis, storageKey = 'default'
   const draggingRef = useRef(false);
   const startRatio = useRef(0.5);
   const startCoordinate = useRef(0);
+  const preferenceKey = `rootnote:split:${Platform.OS}:${storageKey}`;
+  const legacyPreferenceKey = `rootnote:split:${Platform.OS}:${storageKey}`;
 
   useEffect(() => {
-    AsyncStorage.getItem(`rootnote:split:${Platform.OS}:${storageKey}`).then((stored) => {
+    AsyncStorage.getItem(preferenceKey).then(async (current) => {
+      const stored = current ?? await AsyncStorage.getItem(legacyPreferenceKey);
+      if (current === null && stored !== null) await AsyncStorage.setItem(preferenceKey, stored);
       const value = Number(stored);
       if (value >= 0.25 && value <= 0.75) {
         const safe = clamp(value, axis);
@@ -33,7 +37,7 @@ export function ResizableSplitView({ first, second, axis, storageKey = 'default'
         setRatio(safe);
       }
     }).catch(() => undefined);
-  }, [axis, storageKey]);
+  }, [axis, legacyPreferenceKey, preferenceKey]);
 
   const update = useCallback((next: number) => {
     const safe = clamp(next, axis);
@@ -44,8 +48,8 @@ export function ResizableSplitView({ first, second, axis, storageKey = 'default'
 
   const commit = useCallback((next: number) => {
     const safe = update(next);
-    AsyncStorage.setItem(`rootnote:split:${Platform.OS}:${storageKey}`, String(safe)).catch(() => undefined);
-  }, [storageKey, update]);
+    AsyncStorage.setItem(preferenceKey, String(safe)).catch(() => undefined);
+  }, [preferenceKey, update]);
 
   const beginResize = useCallback((coordinate: number) => {
     startRatio.current = ratioRef.current;
@@ -126,8 +130,9 @@ export function ResizableSplitView({ first, second, axis, storageKey = 'default'
           {...responderProps}
           {...pointerProps}
           {...keyboardProps}
+          focusable={Platform.OS === 'web'}
           accessibilityRole="adjustable"
-          accessibilityLabel="Resize task and comments panes"
+          accessibilityLabel="Resize task and notes panes"
           accessibilityValue={{ min: 25, max: 75, now: Math.round(effectiveRatio * 100), text: `${Math.round(effectiveRatio * 100)} percent` }}
           accessibilityActions={[{ name: 'increment', label: 'Increase first pane' }, { name: 'decrement', label: 'Decrease first pane' }]}
           onAccessibilityAction={(event) => {
@@ -155,9 +160,9 @@ export function ResizableSplitView({ first, second, axis, storageKey = 'default'
 const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0, flexDirection: 'row' },
   vertical: { flexDirection: 'column' }, pane: { minWidth: 0, minHeight: 0, overflow: 'hidden' },
-  divider: { width: 13, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
-  dividerVertical: { width: '100%', height: 20 },
-  dividerActive: { backgroundColor: colors.leafSoft },
-  grip: { width: 3, height: 38, borderRadius: 2, backgroundColor: colors.lineStrong },
+  divider: { width: 11, backgroundColor: colors.sidebar, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  dividerVertical: { width: '100%', height: 11, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 1, borderBottomWidth: 1 },
+  dividerActive: { backgroundColor: colors.surfaceMuted },
+  grip: { width: 2, height: 36, borderRadius: 2, backgroundColor: colors.inkMuted },
   gripVertical: { width: 38, height: 3 },
 });
