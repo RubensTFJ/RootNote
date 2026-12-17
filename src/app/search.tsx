@@ -17,10 +17,10 @@ export default function SearchRoute() {
   return (
     <AppShell>
       <View style={styles.screen}>
-        <PageHeader eyebrow="Across every branch" title="Search" description="Find task titles and comment text across everything you can access." />
-        <View style={styles.searchBox}><Icon name="search" size={22} color={colors.inkMuted} /><TextInput autoFocus accessibilityLabel="Search tasks and comments" value={query} onChangeText={setQuery} placeholder="Search tasks and comments…" placeholderTextColor={colors.inkMuted} style={styles.input} />{query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')}><Icon name="close" size={19} color={colors.inkMuted} /></Pressable> : null}</View>
+        <PageHeader eyebrow="Across every branch" title="Search" description="Find task titles and note text across everything you can access." />
+        <View style={styles.searchBox}><Icon name="search" size={22} color={colors.inkMuted} /><TextInput autoFocus accessibilityLabel="Search tasks and notes" value={query} onChangeText={setQuery} placeholder="Search tasks and notes…" placeholderTextColor={colors.inkMuted} style={styles.input} />{query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')}><Icon name="close" size={19} color={colors.inkMuted} /></Pressable> : null}</View>
         <ScrollView style={styles.results} contentContainerStyle={styles.resultsContent} keyboardShouldPersistTaps="handled">
-          {!query ? <Empty icon="search" title="Search all your work" copy="Try a task name, a decision, or a phrase from a comment." /> : null}
+          {!query ? <Empty icon="search" title="Search all your work" copy="Try a task name, a decision, or a phrase from a note." /> : null}
           {query && !results.length ? <Empty icon="alert" title="No matching tasks" copy={`Nothing accessible matched “${query}”.`} /> : null}
           {results.map((result) => (
             <Pressable key={result.task.id} onPress={() => router.push(`/task/${result.task.id}`)} style={({ pressed }) => [styles.result, pressed && styles.pressed]}>

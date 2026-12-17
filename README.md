@@ -5,9 +5,9 @@ RootNote is a shared, deeply nested todo app for iOS, Android, and the web. It u
 ## What is implemented
 
 - Recursive task navigation with stable `/task/[taskId]` routes
-- Responsive side-by-side or stacked task/comment panes
+- Responsive side-by-side or stacked task/notes panes
 - Independently scrolling panes and an accessible touch, pointer, and keyboard divider
-- Task completion, optimistic preview task creation, comments, comment editing, and author/owner controls
+- Task completion, optimistic preview task creation, notes, note editing, and author/owner controls
 - Shared-with-me, global search, invitation, settings, sign-in, sign-up, and password-reset routes
 - Editor/Contributor client permission helpers
 - Platform-specific Supabase auth persistence (origin-scoped browser storage; chunked Keychain/Keystore-backed SecureStore on native)
@@ -92,7 +92,7 @@ Playwright browsers must be installed separately with `npx playwright install` w
 ## Structure
 
 - `src/app` — Expo Router screens
-- `src/features` — auth, task, comment, search, sharing, and permission modules
+- `src/features` — auth, task, notes, search, sharing, and permission modules
 - `src/components` — shared accessible UI and responsive shell
 - `src/lib/supabase` — clients, generated-type baseline, and Realtime integration
 - `supabase/migrations` — schema, closure maintenance, RPCs, grants, and RLS

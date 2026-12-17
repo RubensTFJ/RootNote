@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
@@ -7,6 +7,8 @@ import type { TaskComment } from '@/lib/types';
 import { useWorkspace } from '@/lib/workspace-context';
 import { Avatar, Button } from '@/components/ui/primitives';
 import { Icon } from '@/components/ui/icon';
+
+import { noteTextSegments } from './note-links';
 
 function formatTime(value: string) {
   const date = new Date(value);
@@ -17,8 +19,26 @@ function formatTime(value: string) {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
+function NoteText({ children }: { children: string }) {
+  return (
+    <Text selectable style={styles.commentText}>
+      {noteTextSegments(children).map((segment, index) => segment.url ? (
+        <Text
+          key={`${index}-${segment.url}`}
+          accessibilityRole="link"
+          accessibilityLabel={segment.text}
+          onPress={() => void Linking.openURL(segment.url!).catch(() => undefined)}
+          style={styles.commentLink}>
+          {segment.text}
+        </Text>
+      ) : <Text key={index}>{segment.text}</Text>)}
+    </Text>
+  );
+}
+
 type CommentsPaneProps = {
   taskId: string;
+  taskLabel?: string;
   flush?: boolean;
   collapsible?: boolean;
   collapsed?: boolean;
@@ -26,7 +46,7 @@ type CommentsPaneProps = {
   onComposerFocusChange?: (focused: boolean) => void;
 };
 
-export function CommentsPane({ taskId, flush = false, collapsible = false, collapsed = false, onToggleCollapsed, onComposerFocusChange }: CommentsPaneProps) {
+export function CommentsPane({ taskId, taskLabel, flush = false, collapsible = false, collapsed = false, onToggleCollapsed, onComposerFocusChange }: CommentsPaneProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compact = width < 920;
@@ -62,15 +82,18 @@ export function CommentsPane({ taskId, flush = false, collapsible = false, colla
   };
 
   return (
-    <View style={[styles.pane, flush && styles.paneFlush]}>
+    <View testID="notes-pane" style={[styles.pane, flush && styles.paneFlush]}>
       <Pressable
         disabled={!collapsible}
         accessibilityRole={collapsible ? 'button' : undefined}
-        accessibilityLabel={collapsible ? `${collapsed ? 'Expand' : 'Collapse'} comments` : undefined}
+        accessibilityLabel={collapsible ? `${collapsed ? 'Expand' : 'Collapse'} notes` : undefined}
         accessibilityState={collapsible ? { expanded: !collapsed } : undefined}
         onPress={toggleCollapsed}
         style={({ pressed }) => [styles.header, compact && styles.headerCompact, collapsed && styles.headerCollapsed, pressed && styles.headerPressed]}>
-        <View><Text style={styles.title}>Comments</Text><Text style={styles.summary}>{comments.length} {comments.length === 1 ? 'comment' : 'comments'} · oldest first</Text></View>
+        <View style={styles.headerCopy}>
+          <View style={styles.titleLine}><Text style={styles.title}>Notes</Text>{taskLabel && <Text numberOfLines={1} style={styles.taskLabel}>for {taskLabel}</Text>}</View>
+          <Text style={styles.summary}>{comments.length} {comments.length === 1 ? 'note' : 'notes'} · oldest first</Text>
+        </View>
         <View style={styles.headerRight}>
           <View style={styles.people}>{participants.map((participantId, index) => <View key={participantId} style={index ? styles.avatarOverlap : undefined}><Avatar profile={profiles[participantId]} size={29} /></View>)}</View>
           {collapsible && <View style={[styles.collapseIcon, collapsed && styles.collapseIconExpanded]}><Icon name="chevronDown" size={19} color={colors.inkMuted} /></View>}
@@ -94,14 +117,14 @@ export function CommentsPane({ taskId, flush = false, collapsible = false, colla
                 onDelete={() => deleteComment(comment.id)}
               />
             )) : (
-              <View style={styles.empty}><View style={styles.emptyIcon}><Icon name="comment" size={22} color={colors.leaf} /></View><Text style={styles.emptyTitle}>No comments yet</Text><Text style={styles.emptyCopy}>Keep decisions and context beside the work they belong to.</Text></View>
+              <View style={styles.empty}><View style={styles.emptyIcon}><Icon name="comment" size={22} color={colors.leaf} /></View><Text style={styles.emptyTitle}>No notes yet</Text><Text style={styles.emptyCopy}>Keep decisions and context beside the work they belong to.</Text></View>
             )}
           </ScrollView>
           <View style={[styles.composerWrap, bottomInset > 0 && !composerFocused && { paddingBottom: spacing.md + bottomInset }]}>
             <View style={styles.composer}>
               <Avatar profile={profiles.me} size={31} />
               <TextInput
-                accessibilityLabel="Add a comment"
+                accessibilityLabel="Add a note"
                 value={draft}
                 onChangeText={setDraft}
                 onKeyPress={(event) => {
@@ -121,7 +144,7 @@ export function CommentsPane({ taskId, flush = false, collapsible = false, colla
                 onBlur={() => { setComposerFocused(false); onComposerFocusChange?.(false); }}
                 style={styles.composerInput}
               />
-              <Pressable accessibilityLabel="Send comment" disabled={!draft.trim()} onPress={submit} style={({ pressed }) => [styles.send, !draft.trim() && styles.sendDisabled, pressed && styles.pressed]}>
+              <Pressable accessibilityLabel="Send note" disabled={!draft.trim()} onPress={submit} style={({ pressed }) => [styles.send, !draft.trim() && styles.sendDisabled, pressed && styles.pressed]}>
                 <Icon name="plus" size={20} color={colors.white} />
               </Pressable>
             </View>
@@ -148,7 +171,7 @@ function CommentCard({ comment, author, isMine, editing, editDraft, onEditDraft,
             <TextInput autoFocus multiline maxLength={10_000} value={editDraft} onChangeText={onEditDraft} style={styles.editorInput} />
             <View style={styles.editorActions}><Button compact variant="ghost" onPress={onCancel}>Cancel</Button><Button compact variant="primary" disabled={!editDraft.trim()} onPress={onSave}>Save</Button></View>
           </View>
-        ) : <Text selectable style={styles.commentText}>{comment.body}</Text>}
+        ) : <NoteText>{comment.body}</NoteText>}
         {isMine && !editing ? <View style={styles.commentActions}><Pressable onPress={onStartEdit} style={styles.action}><Icon name="edit" size={14} color={colors.inkMuted} /><Text style={styles.actionText}>Edit</Text></Pressable><Pressable onPress={onDelete} style={styles.action}><Icon name="trash" size={14} color={colors.inkMuted} /><Text style={styles.actionText}>Delete</Text></Pressable></View> : null}
       </View>
     </View>
@@ -157,15 +180,16 @@ function CommentCard({ comment, author, isMine, editing, editDraft, onEditDraft,
 
 const styles = StyleSheet.create({
   pane: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
-  paneFlush: { backgroundColor: colors.canvas, borderRadius: 0, borderWidth: 0, borderTopWidth: 2, borderTopColor: colors.lineStrong },
+  paneFlush: { backgroundColor: colors.surface, borderRadius: 0, borderWidth: 0 },
   header: { minHeight: 76, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.line },
   headerCompact: { minHeight: 62, paddingHorizontal: spacing.lg, paddingVertical: 6 }, headerCollapsed: { borderBottomWidth: 0 }, headerPressed: { backgroundColor: colors.surfaceMuted },
-  title: { color: colors.syntaxComment, fontSize: 17, lineHeight: 23, fontWeight: '800' }, summary: { color: colors.inkMuted, fontSize: 13, marginTop: 2 },
+  headerCopy: { flex: 1, minWidth: 0 }, titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm, minWidth: 0 }, title: { color: colors.syntaxComment, fontSize: 17, lineHeight: 23, fontWeight: '800' }, taskLabel: { flexShrink: 1, color: colors.inkMuted, fontSize: 12, lineHeight: 17 }, summary: { color: colors.inkMuted, fontSize: 13, marginTop: 2 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, people: { flexDirection: 'row' }, avatarOverlap: { marginLeft: -8, borderWidth: 2, borderRadius: 18, borderColor: colors.surface }, collapseIcon: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }, collapseIconExpanded: { transform: [{ rotate: '180deg' }] },
   scroll: { flex: 1 }, content: { paddingHorizontal: spacing.xl, paddingVertical: spacing.lg, paddingBottom: spacing.xxl },
   comment: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   commentBody: { flex: 1, minWidth: 0 }, commentMeta: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: spacing.sm }, author: { color: colors.syntaxConst, fontSize: 14, fontWeight: '800' }, time: { color: colors.inkMuted, fontSize: 11 },
   commentText: { color: colors.syntaxComment, fontSize: 15, lineHeight: 22, marginTop: 7 },
+  commentLink: { color: colors.syntaxConst, textDecorationLine: 'underline' },
   commentActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm }, action: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 }, actionText: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' },
   editor: { marginTop: spacing.sm }, editorInput: { minHeight: 88, maxHeight: 180, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.leaf, padding: spacing.md, color: colors.syntaxComment, fontSize: 15, lineHeight: 22, textAlignVertical: 'top' }, editorActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.sm },
   composerWrap: { borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md, backgroundColor: colors.surface },

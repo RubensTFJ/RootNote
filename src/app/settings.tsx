@@ -26,7 +26,7 @@ export default function SettingsRoute() {
     if (!isPreview) await supabase.auth.signOut({ scope: 'local' });
     queryClient.clear();
     const keys = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(keys.filter((key) => key.startsWith('rootnote:')));
+    await AsyncStorage.multiRemove(keys.filter((key) => key.startsWith('rootnote:') || key.startsWith('raminote:')));
     router.replace('/sign-in');
   };
 
@@ -49,7 +49,7 @@ export default function SettingsRoute() {
         <PageHeader eyebrow="Your account" title="Settings" description="Profile, security, and account controls." />
         <View style={styles.columns}>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Profile</Text><Text style={styles.cardCopy}>Your name appears beside comments and shared work.</Text>
+            <Text style={styles.cardTitle}>Profile</Text><Text style={styles.cardCopy}>Your name appears beside notes and shared work.</Text>
             <View style={styles.profileRow}><Avatar profile={profiles.me} size={52} /><View style={styles.fieldGrow}><Text style={styles.label}>Display name</Text><TextInput value={name} onChangeText={(value) => { setName(value); setSaved(false); }} maxLength={50} style={styles.input} /></View></View>
             <Text style={styles.label}>Email</Text><View style={styles.readonly}><Icon name="mail" size={17} color={colors.inkMuted} /><Text style={styles.readonlyText}>{userEmail}</Text></View>
             {error && <Text accessibilityRole="alert" style={styles.profileMessage}>{error}</Text>}
@@ -84,7 +84,7 @@ function DeleteAccountDialog({ open, onClose }: { open: boolean; onClose: () => 
     }
     queryClient.clear(); setLoading(false); onClose(); router.replace('/sign-up');
   };
-  return <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}><Pressable style={styles.overlay} onPress={onClose}><Pressable onPress={(event) => event.stopPropagation()} style={styles.dialog}><View style={styles.dangerIcon}><Icon name="alert" size={23} color={colors.danger} /></View><Text style={styles.dialogTitle}>Delete your RootNote account?</Text><Text style={styles.dialogCopy}>Your personal tree, owned shares, comments, memberships, and invitations are permanently removed. Tasks you created inside someone else’s tree remain, labeled as created by a deleted user.</Text><Text style={styles.confirmLabel}>Type DELETE MY ACCOUNT to continue</Text><TextInput autoCapitalize="characters" value={confirmation} onChangeText={setConfirmation} style={styles.input} />{error && <Text style={styles.error}>{error}</Text>}<View style={styles.dialogActions}><Button variant="ghost" onPress={onClose}>Cancel</Button><Button variant="danger" loading={loading} disabled={confirmation !== 'DELETE MY ACCOUNT'} onPress={remove}>Delete account</Button></View></Pressable></Pressable></Modal>;
+  return <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}><Pressable style={styles.overlay} onPress={onClose}><Pressable onPress={(event) => event.stopPropagation()} style={styles.dialog}><View style={styles.dangerIcon}><Icon name="alert" size={23} color={colors.danger} /></View><Text style={styles.dialogTitle}>Delete your RootNote account?</Text><Text style={styles.dialogCopy}>Your personal tree, owned shares, notes, memberships, and invitations are permanently removed. Tasks you created inside someone else’s tree remain, labeled as created by a deleted user.</Text><Text style={styles.confirmLabel}>Type DELETE MY ACCOUNT to continue</Text><TextInput autoCapitalize="characters" value={confirmation} onChangeText={setConfirmation} style={styles.input} />{error && <Text style={styles.error}>{error}</Text>}<View style={styles.dialogActions}><Button variant="ghost" onPress={onClose}>Cancel</Button><Button variant="danger" loading={loading} disabled={confirmation !== 'DELETE MY ACCOUNT'} onPress={remove}>Delete account</Button></View></Pressable></Pressable></Modal>;
 }
 
 const styles = StyleSheet.create({

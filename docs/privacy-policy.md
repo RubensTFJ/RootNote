@@ -2,7 +2,7 @@
 
 Last updated: December 9, 2026
 
-RootNote stores the account information, task titles, task hierarchy, comments, and collaboration records needed to provide the service. It does not collect advertising identifiers, contacts, precise location, or third-party analytics data.
+RootNote stores the account information, task titles, task hierarchy, notes, and collaboration records needed to provide the service. It does not collect advertising identifiers, contacts, precise location, or third-party analytics data.
 
 Account and content data are processed by Supabase for authentication, database storage, and real-time synchronization. A collaborator can read the selected shared task and its descendants, but not private ancestors or sibling branches. RootNote does not sell personal data.
 
