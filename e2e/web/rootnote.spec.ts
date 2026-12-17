@@ -15,10 +15,25 @@ test('creates a subtask and note in preview mode', async ({ page }) => {
   await page.getByPlaceholder('What needs doing?').fill('Run final accessibility pass');
   await page.getByPlaceholder('What needs doing?').press('Enter');
   await expect(page.getByText('Run final accessibility pass')).toBeVisible();
-  await page.getByLabel('Add a note').fill('Keyboard flow is ready to verify. https://example.com/docs');
-  await page.getByLabel('Add a note').press('Enter');
+  await page.getByLabel('Add a note').fill('Keyboard flow is ready to verify.\nhttps://example.com/docs');
+  await page.getByRole('button', { name: 'Add note', exact: true }).click();
   await expect(page.getByText('Keyboard flow is ready to verify.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'https://example.com/docs' })).toBeVisible();
+});
+
+test('editing a note grows in place and pushes later notes down', async ({ page }) => {
+  await page.goto('/task/launch');
+  const laterNote = page.getByText('Perfect. I’ll tighten the landing page copy today', { exact: false });
+  const before = await laterNote.boundingBox();
+  if (!before) throw new Error('The later note is not visible');
+
+  await page.getByText('Edit', { exact: true }).first().click();
+  const editor = page.getByLabel('Edit note');
+  await editor.fill('The product is feeling focused now.\nOne more QA pass.\nThen the beta can ship.');
+
+  await expect.poll(async () => (await laterNote.boundingBox())?.y ?? 0).toBeGreaterThan(before.y);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Then the beta can ship.', { exact: false })).toBeVisible();
 });
 
 test('desktop navigation sidebar retracts and remembers its state', async ({ page }) => {
