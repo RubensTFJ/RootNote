@@ -39,6 +39,11 @@ for (let pixel = 0; pixel < info.width * info.height; pixel += 1) {
 const foreground = await sharp(foregroundRgba, {
   raw: { width: info.width, height: info.height, channels: 4 },
 }).png({ compressionLevel: 9 }).toBuffer();
+const adaptiveForeground = await sharp(foreground)
+  .resize(738, 738)
+  .extend({ top: 143, bottom: 143, left: 143, right: 143, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .png({ compressionLevel: 9 })
+  .toBuffer();
 const faviconMark = await sharp(faviconRgba, {
   raw: { width: info.width, height: info.height, channels: 4 },
 }).png({ compressionLevel: 9 }).toBuffer();
@@ -71,7 +76,7 @@ const favicon = await sharp(faviconRgbaFinal, {
 }).png({ compressionLevel: 9 }).toBuffer();
 
 await Promise.all([
-  sharp(foreground).toFile('assets/images/rootnote-foreground.png'),
+  sharp(adaptiveForeground).toFile('assets/images/rootnote-foreground.png'),
   sharp(foreground).resize(256, 256).toFile('assets/images/rootnote-splash.png'),
   sharp(favicon).toFile('assets/images/rootnote-favicon.png'),
 ]);
