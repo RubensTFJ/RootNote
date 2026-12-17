@@ -4,6 +4,7 @@ import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView,
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
+import { useUiPreferences } from '@/lib/ui-preferences-context';
 import { useWorkspace } from '@/lib/workspace-context';
 
 import { Logo } from './logo';
@@ -24,7 +25,9 @@ export function AppShell({ children }: PropsWithChildren) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [keyboardAvoidanceEnabled, setKeyboardAvoidanceEnabled] = useState(true);
+  const { sidebarCollapsed, setSidebarCollapsed } = useUiPreferences();
   const { childrenOf, profiles, shares, taskById, userEmail } = useWorkspace();
+  const sidebarRetracted = Platform.OS === 'web' && sidebarCollapsed;
   const sharedWithMe = shares.filter((share) => share.collaboratorId === 'me');
   const favorites = [
     ...childrenOf('root').filter((task) => !task.completed).slice(0, 4).map((task) => ({ task, shared: false })),
@@ -64,30 +67,40 @@ export function AppShell({ children }: PropsWithChildren) {
 
   return (
     <SafeAreaView style={styles.shell}>
-      <View style={styles.sidebar}>
-        <Pressable onPress={() => go('/task/root')} style={styles.logo}><Logo /></Pressable>
-        <View style={styles.navSection}>
+      <View testID="desktop-sidebar" style={[styles.sidebar, sidebarRetracted && styles.sidebarRetracted]}>
+        <View style={[styles.sidebarHeader, sidebarRetracted && styles.sidebarHeaderRetracted]}>
+          {!sidebarRetracted && <Pressable onPress={() => go('/task/root')} style={styles.logo}><Logo /></Pressable>}
+          {Platform.OS === 'web' && (
+            <Pressable accessibilityLabel={`${sidebarRetracted ? 'Show' : 'Hide'} navigation sidebar`} accessibilityState={{ expanded: !sidebarRetracted }} onPress={() => setSidebarCollapsed(!sidebarRetracted)} style={({ pressed }) => [styles.sidebarToggle, pressed && styles.pressed]}>
+              <Icon name={sidebarRetracted ? 'chevronRight' : 'back'} size={18} color={colors.inkMuted} />
+            </Pressable>
+          )}
+        </View>
+        <View style={[styles.navSection, sidebarRetracted && styles.navSectionRetracted]}>
           {nav.map((item) => {
             const active = pathname.startsWith(item.href);
             return (
-              <Pressable key={item.href} onPress={() => go(item.href)} style={({ pressed }) => [styles.navItem, active && styles.navItemActive, pressed && styles.pressed]}>
+              <Pressable key={item.href} accessibilityLabel={sidebarRetracted ? item.label : undefined} onPress={() => go(item.href)} style={({ pressed }) => [styles.navItem, sidebarRetracted && styles.navItemRetracted, active && styles.navItemActive, pressed && styles.pressed]}>
                 <Icon name={item.icon} size={20} color={active ? colors.leaf : colors.inkMuted} />
-                <Text style={[styles.navLabel, active && styles.navLabelActive]}>{item.label}</Text>
-                {item.href === '/shared' && sharedWithMe.length > 0 && <View style={styles.count}><Text style={styles.countText}>{sharedWithMe.length}</Text></View>}
+                {!sidebarRetracted && <Text style={[styles.navLabel, active && styles.navLabelActive]}>{item.label}</Text>}
+                {!sidebarRetracted && item.href === '/shared' && sharedWithMe.length > 0 && <View style={styles.count}><Text style={styles.countText}>{sharedWithMe.length}</Text></View>}
               </Pressable>
             );
           })}
         </View>
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Favorites</Text></View>
-        <ScrollView style={styles.favorites} contentContainerStyle={styles.favoritesContent}>
-          {favorites.map(({ task, shared }) => <Favorite key={task.id} label={task.title} shared={shared} onPress={() => go(`/task/${task.id}`)} />)}
-          {!favorites.length && <Text style={styles.emptyFavorites}>Your active branches will appear here.</Text>}
-        </ScrollView>
-        <View style={styles.profileArea}>
-          <Pressable onPress={() => go('/settings')} style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}>
+        {!sidebarRetracted && <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Favorites</Text></View>}
+        {!sidebarRetracted && (
+          <ScrollView style={styles.favorites} contentContainerStyle={styles.favoritesContent}>
+            {favorites.map(({ task, shared }) => <Favorite key={task.id} label={task.title} shared={shared} onPress={() => go(`/task/${task.id}`)} />)}
+            {!favorites.length && <Text style={styles.emptyFavorites}>Your active branches will appear here.</Text>}
+          </ScrollView>
+        )}
+        {sidebarRetracted && <View style={styles.sidebarSpacer} />}
+        <View style={[styles.profileArea, sidebarRetracted && styles.profileAreaRetracted]}>
+          <Pressable accessibilityLabel={sidebarRetracted ? 'Open settings' : undefined} onPress={() => go('/settings')} style={({ pressed }) => [styles.profileButton, sidebarRetracted && styles.profileButtonRetracted, pressed && styles.pressed]}>
             <Avatar profile={profiles.me} size={36} />
-            <View style={styles.profileText}><Text style={styles.profileName}>{profiles.me.displayName}</Text><Text numberOfLines={1} style={styles.profileEmail}>{userEmail}</Text></View>
-            <Icon name="chevronRight" size={17} color={colors.inkMuted} />
+            {!sidebarRetracted && <View style={styles.profileText}><Text style={styles.profileName}>{profiles.me.displayName}</Text><Text numberOfLines={1} style={styles.profileEmail}>{userEmail}</Text></View>}
+            {!sidebarRetracted && <Icon name="chevronRight" size={17} color={colors.inkMuted} />}
           </Pressable>
         </View>
       </View>
@@ -136,10 +149,14 @@ function Favorite({ label, shared, onPress }: { label: string; shared?: boolean;
 
 const styles = StyleSheet.create({
   shell: { flex: 1, flexDirection: 'row', backgroundColor: colors.canvas },
-  sidebar: { width: 258, backgroundColor: colors.sidebar, borderRightWidth: 1, borderRightColor: colors.line, paddingTop: spacing.xl },
-  logo: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
+  sidebar: { width: 258, backgroundColor: colors.sidebar, borderRightWidth: 1, borderRightColor: colors.lineStrong },
+  sidebarRetracted: { width: 58 },
+  sidebarHeader: { minHeight: 76, paddingHorizontal: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, sidebarHeaderRetracted: { minHeight: 62, justifyContent: 'center', paddingHorizontal: 0 },
+  logo: { flex: 1, paddingLeft: spacing.md }, sidebarToggle: { width: 34, height: 34, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surfaceMuted },
   navSection: { paddingHorizontal: spacing.md, gap: spacing.xs },
+  navSectionRetracted: { paddingHorizontal: 7 },
   navItem: { minHeight: 44, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md },
+  navItemRetracted: { justifyContent: 'center', gap: 0, paddingHorizontal: 0 },
   navItemActive: { backgroundColor: colors.leafSoft },
   navLabel: { color: colors.inkMuted, fontSize: 15, fontWeight: '600', flex: 1 },
   navLabelActive: { color: colors.leaf, fontWeight: '800' },
@@ -153,8 +170,9 @@ const styles = StyleSheet.create({
   favoriteDotShared: { backgroundColor: '#7167B5' },
   favoriteText: { color: colors.syntaxFunction, fontSize: 14, flex: 1 },
   emptyFavorites: { color: colors.inkMuted, fontSize: 12, lineHeight: 18, paddingVertical: spacing.sm },
-  profileArea: { borderTopWidth: 1, borderTopColor: colors.line, padding: spacing.md },
+  sidebarSpacer: { flex: 1 }, profileArea: { borderTopWidth: 1, borderTopColor: colors.line, padding: spacing.md }, profileAreaRetracted: { paddingHorizontal: 7, paddingVertical: spacing.md },
   profileButton: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: spacing.sm, borderRadius: radius.md },
+  profileButtonRetracted: { justifyContent: 'center', paddingHorizontal: 0 },
   profileText: { flex: 1 }, profileName: { color: colors.syntaxConst, fontSize: 14, fontWeight: '800' }, profileEmail: { color: colors.inkMuted, fontSize: 12, marginTop: 1 },
   content: { flex: 1, minWidth: 0 }, pressed: { opacity: 0.7 },
   mobileShell: { flex: 1, backgroundColor: colors.canvas },
