@@ -2,7 +2,7 @@
   "expo": {
     "name": "RootNote",
     "slug": "rootnote",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "default",
     "icon": "./assets/images/rootnote-icon.png",
     "scheme": "rootnote",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "app.rootnote.mobile",
-      "versionCode": 11,
+      "versionCode": 15,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#07101F",

@@ -1,7 +1,7 @@
 {
   "name": "rootnote",
   "main": "expo-router/entry",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "dependencies": {
     "@expo/ui": "~56.0.26",
     "@hookform/resolvers": "^7.0.12",
