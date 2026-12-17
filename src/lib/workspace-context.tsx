@@ -300,6 +300,7 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
   const [rootTaskId, setRootTaskId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sessionRef = useRef<Session | null>(null);
+  const pendingCompletionIds = useRef(new Set<string>());
 
   const load = useCallback(async (activeSession = sessionRef.current) => {
     if (!activeSession) {
@@ -424,7 +425,48 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
       error,
       toggleTask: async (taskId) => {
         const task = derived.taskById(taskId);
-        if (task) await mutate(() => updateTaskRemote(task.id, task.version, { completed: !task.completed }));
+        if (!task || pendingCompletionIds.current.has(task.id)) return;
+        const completed = !task.completed;
+        const optimisticPosition = Math.max(0, ...state.tasks
+          .filter((candidate) => candidate.parentId === task.parentId && candidate.completed === completed && candidate.id !== task.id)
+          .map((candidate) => candidate.position)) + 100;
+        pendingCompletionIds.current.add(task.id);
+        setError(null);
+        setState((current) => ({
+          ...current,
+          tasks: current.tasks.map((candidate) => candidate.id === task.id ? {
+            ...candidate,
+            completed,
+            position: optimisticPosition,
+            version: task.version + 1,
+            updatedAt: new Date().toISOString(),
+            remotelyUpdated: false,
+          } : candidate),
+        }));
+        try {
+          const updated = await updateTaskRemote(task.id, task.version, { completed });
+          setState((current) => ({
+            ...current,
+            tasks: current.tasks.map((candidate) => candidate.id === task.id ? {
+              ...candidate,
+              title: updated.title,
+              completed: Boolean(updated.completed_at),
+              position: updated.position,
+              version: updated.version,
+              updatedAt: updated.updated_at,
+              remotelyUpdated: false,
+            } : candidate),
+          }));
+        } catch (mutationError) {
+          setState((current) => ({
+            ...current,
+            tasks: current.tasks.map((candidate) => candidate.id === task.id && candidate.version === task.version + 1 ? task : candidate),
+          }));
+          setError(errorMessage(mutationError));
+          await load();
+        } finally {
+          pendingCompletionIds.current.delete(task.id);
+        }
       },
       addTask: async (parentId, title) => {
         const resolvedParentId = resolveTaskId(parentId);
