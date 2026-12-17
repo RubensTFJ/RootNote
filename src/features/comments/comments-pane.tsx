@@ -1,11 +1,11 @@
 import { forwardRef, useRef, useState } from 'react';
-import { Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
 import type { TaskComment } from '@/lib/types';
 import { useWorkspace } from '@/lib/workspace-context';
-import { Avatar } from '@/components/ui/primitives';
+import { Avatar, Button } from '@/components/ui/primitives';
 import { Icon } from '@/components/ui/icon';
 
 import { noteTextSegments } from './note-links';
@@ -38,10 +38,12 @@ function NoteText({ children }: { children: string }) {
 
 type GrowingTextInputProps = Omit<TextInputProps, 'multiline' | 'scrollEnabled' | 'onContentSizeChange'> & {
   minHeight?: number;
+  placeCursorAtEnd?: boolean;
 };
 
-const GrowingTextInput = forwardRef<TextInput, GrowingTextInputProps>(function GrowingTextInput({ minHeight = 24, style, value, ...props }, ref) {
+const GrowingTextInput = forwardRef<TextInput, GrowingTextInputProps>(function GrowingTextInput({ minHeight = 24, placeCursorAtEnd = false, onSelectionChange, style, value, ...props }, ref) {
   const [height, setHeight] = useState(minHeight);
+  const [initialSelection, setInitialSelection] = useState(() => placeCursorAtEnd ? { start: value?.length ?? 0, end: value?.length ?? 0 } : undefined);
 
   return (
     <TextInput
@@ -50,6 +52,11 @@ const GrowingTextInput = forwardRef<TextInput, GrowingTextInputProps>(function G
       multiline
       scrollEnabled={false}
       value={value}
+      selection={initialSelection}
+      onSelectionChange={(event) => {
+        onSelectionChange?.(event);
+        if (initialSelection) setInitialSelection(undefined);
+      }}
       onContentSizeChange={(event) => setHeight(Math.max(minHeight, Math.ceil(event.nativeEvent.contentSize.height)))}
       style={[style, { height: value ? height : minHeight }]}
     />
@@ -79,6 +86,7 @@ export function CommentsPane({ taskId, taskLabel, flush = false, collapsible = f
   const [writerActive, setWriterActive] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [deletingComment, setDeletingComment] = useState<TaskComment | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const writerRef = useRef<TextInput>(null);
 
@@ -155,7 +163,7 @@ export function CommentsPane({ taskId, taskLabel, flush = false, collapsible = f
               onStartEdit={() => { setEditingId(comment.id); setEditDraft(comment.body); setWriterActive(false); }}
               onCancel={stopEditing}
               onSave={() => { if (editDraft.trim()) updateComment(comment.id, editDraft); stopEditing(); }}
-              onDelete={() => deleteComment(comment.id)}
+              onDelete={() => setDeletingComment(comment)}
               onFocusChange={onComposerFocusChange}
             />
           ))}
@@ -187,6 +195,14 @@ export function CommentsPane({ taskId, taskLabel, flush = false, collapsible = f
           </Pressable>
         </ScrollView>
       )}
+      <DeleteNoteDialog
+        comment={deletingComment}
+        onClose={() => setDeletingComment(null)}
+        onConfirm={() => {
+          if (deletingComment) deleteComment(deletingComment.id);
+          setDeletingComment(null);
+        }}
+      />
     </View>
   );
 }
@@ -202,7 +218,7 @@ function CommentCard({ comment, author, isMine, editing, editDraft, onEditDraft,
       <View style={styles.commentBody}>
         <View style={styles.commentMeta}><Text style={styles.author}>{author?.displayName ?? 'Deleted user'}</Text><Text style={styles.time}>{formatTime(comment.createdAt)}{edited ? ' · Edited' : ''}</Text></View>
         {editing ? (
-          <GrowingTextInput accessibilityLabel="Edit note" autoFocus maxLength={10_000} minHeight={22} value={editDraft} onChangeText={onEditDraft} selectionColor={colors.leaf} cursorColor={colors.leaf} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} style={styles.editorInput} />
+          <GrowingTextInput accessibilityLabel="Edit note" autoFocus placeCursorAtEnd maxLength={10_000} minHeight={22} value={editDraft} onChangeText={onEditDraft} selectionColor={colors.leaf} cursorColor={colors.leaf} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} style={styles.editorInput} />
         ) : <NoteText>{comment.body}</NoteText>}
         {isMine && (
           <View style={styles.commentActions}>
@@ -215,6 +231,21 @@ function CommentCard({ comment, author, isMine, editing, editDraft, onEditDraft,
         )}
       </View>
     </View>
+  );
+}
+
+function DeleteNoteDialog({ comment, onClose, onConfirm }: { comment: TaskComment | null; onClose: () => void; onConfirm: () => void }) {
+  return (
+    <Modal visible={Boolean(comment)} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable accessibilityLabel="Close delete note warning" style={styles.dialogOverlay} onPress={onClose}>
+        <Pressable accessibilityRole="none" onPress={(event) => event.stopPropagation()} style={styles.dialog}>
+          <View style={styles.dialogIcon}><Icon name="trash" size={21} color={colors.danger} /></View>
+          <Text accessibilityRole="header" style={styles.dialogTitle}>Delete this note?</Text>
+          <Text style={styles.dialogCopy}>This permanently removes this note. This can’t be undone.</Text>
+          <View style={styles.dialogActions}><Button variant="ghost" onPress={onClose}>Cancel</Button><Button variant="danger" onPress={onConfirm}>Delete note</Button></View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -235,4 +266,5 @@ const styles = StyleSheet.create({
   writer: { flexGrow: 1, minHeight: 112, paddingTop: spacing.lg, paddingBottom: spacing.xl }, writerEmpty: { minHeight: 260 },
   writerInput: { flexGrow: 1, width: '100%', paddingHorizontal: 0, paddingVertical: 0, color: colors.syntaxComment, fontSize: 15, lineHeight: 22, textAlignVertical: 'top', backgroundColor: 'transparent' },
   writerFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }, helper: { color: colors.inkMuted, fontSize: 10 }, inlineActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md }, textAction: { minHeight: 32, justifyContent: 'center', paddingHorizontal: spacing.xs }, textActionMuted: { color: colors.inkMuted, fontSize: 12, fontWeight: '700' }, textActionPrimary: { color: colors.leaf, fontSize: 12, fontWeight: '800' }, actionDisabled: { opacity: 0.35 }, pressed: { opacity: 0.7 },
+  dialogOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.58)', alignItems: 'center', justifyContent: 'center', padding: spacing.lg }, dialog: { width: '100%', maxWidth: 430, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, padding: spacing.xl, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 28, elevation: 12 }, dialogIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.dangerSoft }, dialogTitle: { color: colors.ink, fontSize: 20, lineHeight: 27, fontWeight: '800', marginTop: spacing.lg }, dialogCopy: { color: colors.inkMuted, fontSize: 14, lineHeight: 21, marginTop: spacing.sm }, dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xl },
 });

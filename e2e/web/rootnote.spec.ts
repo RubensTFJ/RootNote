@@ -29,11 +29,30 @@ test('editing a note grows in place and pushes later notes down', async ({ page 
 
   await page.getByText('Edit', { exact: true }).first().click();
   const editor = page.getByLabel('Edit note');
+  await expect.poll(async () => editor.evaluate((element) => {
+    const input = element as HTMLTextAreaElement;
+    return input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+  })).toBe(true);
   await editor.fill('The product is feeling focused now.\nOne more QA pass.\nThen the beta can ship.');
 
   await expect.poll(async () => (await laterNote.boundingBox())?.y ?? 0).toBeGreaterThan(before.y);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Then the beta can ship.', { exact: false })).toBeVisible();
+});
+
+test('deleting a note requires confirmation', async ({ page }) => {
+  await page.goto('/task/launch');
+  const note = page.getByText('The product is feeling focused now.', { exact: false });
+
+  await page.getByText('Delete', { exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Delete this note?' })).toBeVisible();
+  await expect(page.getByText('This permanently removes this note. This can’t be undone.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(note).toBeVisible();
+
+  await page.getByText('Delete', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Delete note', exact: true }).click();
+  await expect(note).toHaveCount(0);
 });
 
 test('desktop navigation sidebar retracts and remembers its state', async ({ page }) => {
