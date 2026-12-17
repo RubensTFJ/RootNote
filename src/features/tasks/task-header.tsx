@@ -54,7 +54,7 @@ export function TaskHeader({ task, completedCount, totalCount, viewMode, onToggl
         {canGoBack && <Pressable accessibilityLabel="Go to parent task" onPress={goToParent} style={({ pressed }) => [styles.utilityButton, compact && styles.utilityButtonCompact, pressed && styles.pressed]}><Icon name="back" size={18} color={colors.ink} /></Pressable>}
         <Pressable accessibilityLabel="Add subtask" onPress={onAdd} style={({ pressed }) => [styles.addButton, compact && styles.addButtonCompact, pressed && styles.pressed]}><Icon name="plus" size={20} color={colors.leaf} /></Pressable>
       </View>
-      {actionsOpen && <TaskActionsDialog task={task} open onClose={() => setActionsOpen(false)} onDeleted={() => task.parentId ? router.replace(`/task/${task.parentId}`) : router.replace(task.ownerId === 'me' ? '/task/root' : '/shared')} />}
+      {actionsOpen && <TaskActionsDialog task={task} open showDeleteCompleted onClose={() => setActionsOpen(false)} onDeleted={() => task.parentId ? router.replace(`/task/${task.parentId}`) : router.replace(task.ownerId === 'me' ? '/task/root' : '/shared')} />}
       <ShareDialog open={shareOpen} role={role} setRole={setRole} task={task} onClose={() => setShareOpen(false)} />
     </View>
   );

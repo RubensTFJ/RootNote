@@ -11,7 +11,7 @@ import type { CollaboratorRole, Task } from '@/lib/types';
 import { getMoveTargetMatchScore } from './move-target-search';
 import { taskPermissions } from './permissions';
 
-type Mode = 'menu' | 'rename' | 'move' | 'delete' | 'leave';
+type Mode = 'menu' | 'rename' | 'move' | 'delete' | 'delete-completed' | 'leave';
 
 function collectTaskIds(tasks: Task[], taskId: string) {
   const ids = new Set([taskId]);
@@ -37,9 +37,9 @@ function isWithinScope(tasks: Task[], candidateId: string, rootId: string) {
   return false;
 }
 
-export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReorder }: { task: Task; open: boolean; onClose: () => void; onDeleted?: () => void; onStartReorder?: (taskId: string) => void }) {
+export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReorder, showDeleteCompleted = false }: { task: Task; open: boolean; onClose: () => void; onDeleted?: () => void; onStartReorder?: (taskId: string) => void; showDeleteCompleted?: boolean }) {
   const router = useRouter();
-  const { tasks, comments, shares, breadcrumbFor, toggleTask, renameTask, moveTask, deleteTask, leaveSharedTask } = useWorkspace();
+  const { tasks, comments, shares, breadcrumbFor, toggleTask, renameTask, moveTask, deleteTask, deleteCompletedTasks, leaveSharedTask } = useWorkspace();
   const [mode, setMode] = useState<Mode>('menu');
   const [draft, setDraft] = useState(task.title);
   const [moveQuery, setMoveQuery] = useState('');
@@ -56,6 +56,16 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReord
   const canMove = permissions.move && (role !== 'contributor' || !hasChildren);
   const canDelete = permissions.delete && (role !== 'contributor' || (!hasChildren && !hasCommentsByOthers));
   const commentCount = comments.filter((comment) => affectedIds.has(comment.taskId)).length;
+  const completedChildren = useMemo(() => tasks.filter((candidate) => candidate.parentId === task.id && candidate.completed), [task.id, tasks]);
+  const completedAffectedIds = useMemo(() => new Set(completedChildren.flatMap((candidate) => [...collectTaskIds(tasks, candidate.id)])), [completedChildren, tasks]);
+  const completedCommentCount = comments.filter((comment) => completedAffectedIds.has(comment.taskId)).length;
+  const canDeleteCompleted = showDeleteCompleted && completedChildren.length > 0 && completedChildren.every((candidate) => {
+    const candidateIds = collectTaskIds(tasks, candidate.id);
+    const candidateHasCommentsByOthers = comments.some((comment) => candidateIds.has(comment.taskId) && comment.authorId !== 'me');
+    const candidateIsShareRoot = shares.some((share) => share.rootTaskId === candidate.id);
+    const candidatePermissions = taskPermissions(candidate, role, 'me', candidateIsShareRoot);
+    return candidatePermissions.delete && (role !== 'contributor' || (candidateIds.size === 1 && !candidateHasCommentsByOthers));
+  });
   const blockedIds = affectedIds;
   const moveTargets = tasks.filter((candidate) => {
     if (candidate.ownerId !== task.ownerId || blockedIds.has(candidate.id) || candidate.id === task.parentId) return false;
@@ -96,6 +106,11 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReord
     onDeleted?.();
   };
 
+  const confirmDeleteCompleted = () => {
+    deleteCompletedTasks(task.id);
+    close();
+  };
+
   const startReorder = () => {
     close();
     onStartReorder?.(task.id);
@@ -116,7 +131,7 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReord
     }
   };
 
-  const heading = mode === 'menu' ? 'Task actions' : mode === 'rename' ? 'Rename task' : mode === 'move' ? 'Move task' : mode === 'delete' ? 'Delete task' : 'Leave shared task';
+  const heading = mode === 'menu' ? 'Task actions' : mode === 'rename' ? 'Rename task' : mode === 'move' ? 'Move task' : mode === 'delete' ? 'Delete task' : mode === 'delete-completed' ? 'Delete all done tasks' : 'Leave shared task';
 
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
@@ -136,6 +151,7 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReord
               {canMove && <ActionRow icon="folder" label="Move task" detail="Choose another accessible parent" onPress={() => { setMoveQuery(''); setMode('move'); }} />}
               {canChangePosition && <ActionRow icon="list" label="Change position" detail="Choose which sibling this task should appear before" onPress={startReorder} />}
               {permissions.complete && <ActionRow icon="check" label={task.completed ? 'Reopen task' : 'Mark as completed'} detail="Keep its subtasks unchanged" onPress={() => { toggleTask(task.id); close(); }} />}
+              {canDeleteCompleted && <ActionRow icon="trash" label="Delete all done tasks" detail="Permanently remove every completed branch" danger onPress={() => setMode('delete-completed')} />}
               {canDelete && <ActionRow icon="trash" label="Delete task" detail="Permanently remove this branch" danger onPress={() => setMode('delete')} />}
               {sharedMembership && <ActionRow icon="logOut" label="Leave shared task" detail={`Remove “${sharedRoot?.title ?? 'this branch'}” from your account`} danger onPress={() => setMode('leave')} />}
             </ScrollView>
@@ -172,6 +188,13 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReord
             <View style={styles.form}>
               <View style={styles.warning}><View style={styles.warningIcon}><Icon name="trash" size={21} color={colors.danger} /></View><Text style={styles.warningText}>This permanently removes {affectedIds.size} {affectedIds.size === 1 ? 'task' : 'tasks'} and {commentCount} {commentCount === 1 ? 'note' : 'notes'}. This can’t be undone.</Text></View>
               <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Cancel</Button><Button variant="danger" onPress={confirmDelete}>Delete task</Button></View>
+            </View>
+          ) : null}
+
+          {mode === 'delete-completed' ? (
+            <View style={styles.form}>
+              <View style={styles.warning}><View style={styles.warningIcon}><Icon name="trash" size={21} color={colors.danger} /></View><Text style={styles.warningText}>This permanently removes {completedAffectedIds.size} {completedAffectedIds.size === 1 ? 'task' : 'tasks'} and {completedCommentCount} {completedCommentCount === 1 ? 'note' : 'notes'}. This can’t be undone.</Text></View>
+              <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Cancel</Button><Button variant="danger" onPress={confirmDeleteCompleted}>Delete all done tasks</Button></View>
             </View>
           ) : null}
 

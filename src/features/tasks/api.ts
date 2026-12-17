@@ -42,3 +42,9 @@ export async function deleteTask(taskId: string, expectedVersion: number) {
   if (error) throw error;
   return data;
 }
+
+export async function deleteCompletedTasks(parentId: string) {
+  const { data, error } = await supabase.rpc('delete_completed_tasks', { p_parent_id: parentId });
+  if (error) throw error;
+  return data;
+}

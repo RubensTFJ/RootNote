@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 
 import { createComment as createCommentRemote, deleteComment as deleteCommentRemote, updateComment as updateCommentRemote } from '@/features/comments/api';
 import { createShareInvitation as createShareInvitationRemote, leaveTaskShare as leaveTaskShareRemote } from '@/features/sharing/api';
-import { createTask as createTaskRemote, deleteTask as deleteTaskRemote, moveTask as moveTaskRemote, reorderTask as reorderTaskRemote, updateTask as updateTaskRemote } from '@/features/tasks/api';
+import { createTask as createTaskRemote, deleteCompletedTasks as deleteCompletedTasksRemote, deleteTask as deleteTaskRemote, moveTask as moveTaskRemote, reorderTask as reorderTaskRemote, updateTask as updateTaskRemote } from '@/features/tasks/api';
 
 import { demoComments, demoProfiles, demoShares, demoTasks } from './demo-data';
 import { authenticatedUserChanged } from './auth-session';
@@ -21,6 +21,7 @@ type Action =
   | { type: 'move-task'; taskId: string; parentId: string }
   | { type: 'reorder-task'; taskId: string; beforeId: string | null; afterId: string | null }
   | { type: 'delete-task'; taskId: string }
+  | { type: 'delete-completed-tasks'; parentId: string }
   | { type: 'leave-share'; shareId: string }
   | { type: 'add-comment'; taskId: string; body: string }
   | { type: 'update-comment'; commentId: string; body: string }
@@ -53,6 +54,7 @@ type WorkspaceValue = {
   moveTask: (taskId: string, parentId: string) => MaybePromise;
   reorderTask: (taskId: string, beforeId: string | null, afterId: string | null) => MaybePromise;
   deleteTask: (taskId: string) => MaybePromise;
+  deleteCompletedTasks: (parentId: string) => MaybePromise;
   updateComment: (commentId: string, body: string) => MaybePromise;
   deleteComment: (commentId: string) => MaybePromise;
   createInvitation: (taskId: string, role: 'editor' | 'contributor') => Promise<ShareInvitation>;
@@ -120,6 +122,11 @@ function reducer(state: State, action: Action): State {
       const deleting = state.tasks.find((task) => task.id === action.taskId);
       if (!deleting?.parentId) return state;
       const deletedIds = collectTaskIds(state.tasks, deleting.id);
+      return { ...state, tasks: state.tasks.filter((task) => !deletedIds.has(task.id)), comments: state.comments.filter((comment) => !deletedIds.has(comment.taskId)) };
+    }
+    case 'delete-completed-tasks': {
+      const completedRoots = state.tasks.filter((task) => task.parentId === action.parentId && task.completed);
+      const deletedIds = new Set(completedRoots.flatMap((task) => [...collectTaskIds(state.tasks, task.id)]));
       return { ...state, tasks: state.tasks.filter((task) => !deletedIds.has(task.id)), comments: state.comments.filter((comment) => !deletedIds.has(comment.taskId)) };
     }
     case 'leave-share': {
@@ -197,6 +204,7 @@ function PreviewWorkspaceProvider({ children }: PropsWithChildren) {
     moveTask: (taskId, parentId) => dispatch({ type: 'move-task', taskId, parentId }),
     reorderTask: (taskId, beforeId, afterId) => dispatch({ type: 'reorder-task', taskId, beforeId, afterId }),
     deleteTask: (taskId) => dispatch({ type: 'delete-task', taskId }),
+    deleteCompletedTasks: (parentId) => dispatch({ type: 'delete-completed-tasks', parentId }),
     addComment: (taskId, body) => dispatch({ type: 'add-comment', taskId, body }),
     updateComment: (commentId, body) => dispatch({ type: 'update-comment', commentId, body }),
     deleteComment: (commentId) => dispatch({ type: 'delete-comment', commentId }),
@@ -488,6 +496,10 @@ function RemoteWorkspaceProvider({ children }: PropsWithChildren) {
       deleteTask: async (taskId) => {
         const task = derived.taskById(taskId);
         if (task) await mutate(() => deleteTaskRemote(task.id, task.version));
+      },
+      deleteCompletedTasks: async (parentId) => {
+        const resolvedParentId = resolveTaskId(parentId);
+        if (resolvedParentId) await mutate(() => deleteCompletedTasksRemote(resolvedParentId));
       },
       addComment: async (taskId, body) => {
         const resolvedTaskId = resolveTaskId(taskId);

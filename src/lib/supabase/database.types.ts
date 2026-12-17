@@ -18,6 +18,7 @@ export type Database = {
       move_task: { Args: { p_task_id: string; p_expected_version: number; p_new_parent_id: string; p_before_id?: string | null; p_after_id?: string | null }; Returns: Database['public']['Tables']['tasks']['Row'] };
       get_task_delete_impact: { Args: { p_task_id: string }; Returns: { task_count: number; comment_count: number }[] };
       delete_task: { Args: { p_task_id: string; p_expected_version: number }; Returns: { task_count: number; comment_count: number }[] };
+      delete_completed_tasks: { Args: { p_parent_id: string }; Returns: { task_count: number; comment_count: number }[] };
       create_comment: { Args: { p_task_id: string; p_body: string }; Returns: Database['public']['Tables']['comments']['Row'] };
       update_comment: { Args: { p_comment_id: string; p_expected_version: number; p_body: string }; Returns: Database['public']['Tables']['comments']['Row'] };
       delete_comment: { Args: { p_comment_id: string }; Returns: undefined };
