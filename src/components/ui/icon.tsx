@@ -20,6 +20,7 @@ const icons = {
   check: { ios: 'checkmark', android: 'check', web: 'check' },
   comment: { ios: 'bubble.left.fill', android: 'chat_bubble', web: 'chat_bubble' },
   folder: { ios: 'folder.fill', android: 'folder', web: 'folder' },
+  list: { ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' },
   edit: { ios: 'pencil', android: 'edit', web: 'edit' },
   trash: { ios: 'trash', android: 'delete', web: 'delete' },
   close: { ios: 'xmark', android: 'close', web: 'close' },

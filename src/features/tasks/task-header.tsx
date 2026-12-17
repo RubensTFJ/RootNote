@@ -9,9 +9,19 @@ import { useWorkspace } from '@/lib/workspace-context';
 import { Button, StatusPill } from '@/components/ui/primitives';
 import { Icon } from '@/components/ui/icon';
 import { invitationUrl } from '@/lib/app-url';
+import type { TaskViewMode } from '@/lib/ui-preferences-context';
 import { TaskActionsDialog } from './task-actions-dialog';
 
-export function TaskHeader({ task, completedCount, totalCount, onAdd }: { task: Task; completedCount: number; totalCount: number; onAdd: () => void }) {
+type TaskHeaderProps = {
+  task: Task;
+  completedCount: number;
+  totalCount: number;
+  viewMode: TaskViewMode;
+  onToggleViewMode: () => void;
+  onAdd: () => void;
+};
+
+export function TaskHeader({ task, completedCount, totalCount, viewMode, onToggleViewMode, onAdd }: TaskHeaderProps) {
   const router = useRouter();
   const { shares, taskById } = useWorkspace();
   const { width } = useWindowDimensions();
@@ -40,6 +50,7 @@ export function TaskHeader({ task, completedCount, totalCount, onAdd }: { task: 
       <View style={[styles.actions, compact && styles.actionsCompact]}>
         {task.ownerId === 'me' && <Pressable accessibilityLabel="Share task" onPress={() => setShareOpen(true)} style={({ pressed }) => [styles.utilityButton, compact && styles.utilityButtonCompact, pressed && styles.pressed]}><Icon name="share" size={18} color={colors.inkMuted} /></Pressable>}
         <Pressable accessibilityLabel="More task actions" onPress={() => setActionsOpen(true)} style={({ pressed }) => [styles.utilityButton, compact && styles.utilityButtonCompact, pressed && styles.pressed]}><Icon name="more" size={20} color={colors.inkMuted} /></Pressable>
+        <Pressable accessibilityLabel={`Switch to ${viewMode === 'list' ? 'folder' : 'list'} view`} onPress={onToggleViewMode} style={({ pressed }) => [styles.utilityButton, compact && styles.utilityButtonCompact, pressed && styles.pressed]}><Icon name={viewMode === 'list' ? 'folder' : 'list'} size={18} color={colors.leaf} /></Pressable>
         {canGoBack && <Pressable accessibilityLabel="Go to parent task" onPress={goToParent} style={({ pressed }) => [styles.utilityButton, compact && styles.utilityButtonCompact, pressed && styles.pressed]}><Icon name="back" size={18} color={colors.ink} /></Pressable>}
         <Pressable accessibilityLabel="Add subtask" onPress={onAdd} style={({ pressed }) => [styles.addButton, compact && styles.addButtonCompact, pressed && styles.pressed]}><Icon name="plus" size={20} color={colors.leaf} /></Pressable>
       </View>

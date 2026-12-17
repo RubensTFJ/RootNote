@@ -16,10 +16,11 @@ export default function TaskRoute() {
   const { width } = useWindowDimensions();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { shares, taskById } = useWorkspace();
-  const { commentsCollapsed, setCommentsCollapsed } = useUiPreferences();
+  const { shares, taskById, breadcrumbFor } = useWorkspace();
+  const { commentsCollapsed, setCommentsCollapsed, taskViewMode, setTaskViewMode } = useUiPreferences();
   const [commentInputFocused, setCommentInputFocused] = useState(false);
   const task = taskById(taskId);
+  const [notesSelection, setNotesSelection] = useState(() => ({ rootId: task?.id ?? taskId, taskId: task?.id ?? taskId }));
   const parentTaskId = task?.parentId;
   const taskOwnerId = task?.ownerId;
   const accessibleParentId = parentTaskId && taskById(parentTaskId) ? parentTaskId : null;
@@ -55,19 +56,39 @@ export default function TaskRoute() {
 
   const compact = width < 1040;
   const mobile = width < 920;
+  const edgeToEdge = Platform.OS === 'web' || mobile;
+  const flushPanes = Platform.OS !== 'web' && mobile;
   const mobileBottomInset = mobile ? Math.min(insets.bottom, 48) : 0;
+  const selectedNotesTaskId = notesSelection.rootId === task.id ? notesSelection.taskId : task.id;
+  const requestedNotesTask = taskViewMode === 'folder' ? taskById(selectedNotesTaskId) : task;
+  const notesTask = requestedNotesTask && breadcrumbFor(requestedNotesTask.id).some((ancestor) => ancestor.id === task.id) ? requestedNotesTask : task;
   return (
     <AppShell>
       <View style={styles.screen}>
-        <View style={[styles.workspace, compact && styles.workspaceCompact, mobile && styles.workspaceMobile]}>
+        <View style={[styles.workspace, compact && styles.workspaceCompact, edgeToEdge && styles.workspaceEdgeToEdge]}>
           <ResizableSplitView
             storageKey="task"
             axis={compact ? 'vertical' : 'horizontal'}
-            first={<SubtaskPane taskId={task.id} flush={mobile} />}
+            first={(
+              <SubtaskPane
+                key={task.id}
+                taskId={task.id}
+                flush={flushPanes}
+                viewMode={taskViewMode}
+                onViewModeChange={setTaskViewMode}
+                selectedTaskId={notesTask.id}
+                onSelectTask={(selectedTaskId) => setNotesSelection((current) => ({
+                  rootId: task.id,
+                  taskId: current.rootId === task.id && current.taskId === selectedTaskId ? task.id : selectedTaskId,
+                }))}
+              />
+            )}
             second={(
               <CommentsPane
-                taskId={task.id}
-                flush={mobile}
+                key={notesTask.id}
+                taskId={notesTask.id}
+                taskLabel={taskViewMode === 'folder' ? notesTask.title : undefined}
+                flush={flushPanes}
                 collapsed={compact && commentsCollapsed}
                 collapsible={compact}
                 onToggleCollapsed={() => { setCommentInputFocused(false); setCommentsCollapsed(!commentsCollapsed); }}
@@ -87,6 +108,6 @@ export default function TaskRoute() {
 const styles = StyleSheet.create({
   screen: { flex: 1, minHeight: 0, backgroundColor: colors.canvas },
   workspace: { flex: 1, minHeight: 0, paddingHorizontal: spacing.xxl, paddingTop: spacing.xl, paddingBottom: spacing.xxl }, workspaceCompact: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.lg },
-  workspaceMobile: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
+  workspaceEdgeToEdge: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   notFound: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl }, notFoundTitle: { color: colors.ink, fontSize: 24, fontWeight: '800' }, notFoundCopy: { color: colors.inkMuted, fontSize: 15, lineHeight: 22, textAlign: 'center', maxWidth: 430, marginTop: spacing.sm },
 });

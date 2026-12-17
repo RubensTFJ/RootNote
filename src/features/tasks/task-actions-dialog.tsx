@@ -37,9 +37,9 @@ function isWithinScope(tasks: Task[], candidateId: string, rootId: string) {
   return false;
 }
 
-export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Task; open: boolean; onClose: () => void; onDeleted?: () => void }) {
+export function TaskActionsDialog({ task, open, onClose, onDeleted, onStartReorder }: { task: Task; open: boolean; onClose: () => void; onDeleted?: () => void; onStartReorder?: (taskId: string) => void }) {
   const router = useRouter();
-  const { tasks, comments, shares, breadcrumbFor, toggleTask, renameTask, moveTask, reorderTask, deleteTask, leaveSharedTask } = useWorkspace();
+  const { tasks, comments, shares, breadcrumbFor, toggleTask, renameTask, moveTask, deleteTask, leaveSharedTask } = useWorkspace();
   const [mode, setMode] = useState<Mode>('menu');
   const [draft, setDraft] = useState(task.title);
   const [moveQuery, setMoveQuery] = useState('');
@@ -73,9 +73,7 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
   const siblings = useMemo(() => tasks
     .filter((candidate) => candidate.parentId === task.parentId && candidate.completed === task.completed)
     .sort((left, right) => left.position - right.position || left.id.localeCompare(right.id)), [task.completed, task.parentId, tasks]);
-  const siblingIndex = siblings.findIndex((candidate) => candidate.id === task.id);
-  const canMoveUp = permissions.reorder && siblingIndex > 0;
-  const canMoveDown = permissions.reorder && siblingIndex >= 0 && siblingIndex < siblings.length - 1;
+  const canChangePosition = Boolean(onStartReorder) && permissions.reorder && siblings.length > 1;
   const sharedRoot = sharedMembership ? tasks.find((candidate) => candidate.id === sharedMembership.rootTaskId) : undefined;
 
   const close = () => {
@@ -98,14 +96,9 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
     onDeleted?.();
   };
 
-  const changeOrder = (direction: 'up' | 'down') => {
-    const targetIndex = direction === 'up' ? siblingIndex - 1 : siblingIndex + 1;
-    if (siblingIndex < 0 || targetIndex < 0 || targetIndex >= siblings.length) return;
-    const remaining = siblings.filter((candidate) => candidate.id !== task.id);
-    const beforeId = remaining[targetIndex - 1]?.id ?? null;
-    const afterId = remaining[targetIndex]?.id ?? null;
-    reorderTask(task.id, beforeId, afterId);
+  const startReorder = () => {
     close();
+    onStartReorder?.(task.id);
   };
 
   const confirmLeave = async () => {
@@ -141,8 +134,7 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
             <ScrollView style={styles.menu}>
               {permissions.rename && <ActionRow icon="edit" label="Rename task" detail="Change this task’s title" onPress={() => setMode('rename')} />}
               {canMove && <ActionRow icon="folder" label="Move task" detail="Choose another accessible parent" onPress={() => { setMoveQuery(''); setMode('move'); }} />}
-              {canMoveUp && <ActionRow icon="arrowUp" label="Move up in list" detail="Place this task before the previous task" onPress={() => changeOrder('up')} />}
-              {canMoveDown && <ActionRow icon="arrowDown" label="Move down in list" detail="Place this task after the next task" onPress={() => changeOrder('down')} />}
+              {canChangePosition && <ActionRow icon="list" label="Change position" detail="Choose which sibling this task should appear before" onPress={startReorder} />}
               {permissions.complete && <ActionRow icon="check" label={task.completed ? 'Reopen task' : 'Mark as completed'} detail="Keep its subtasks unchanged" onPress={() => { toggleTask(task.id); close(); }} />}
               {canDelete && <ActionRow icon="trash" label="Delete task" detail="Permanently remove this branch" danger onPress={() => setMode('delete')} />}
               {sharedMembership && <ActionRow icon="logOut" label="Leave shared task" detail={`Remove “${sharedRoot?.title ?? 'this branch'}” from your account`} danger onPress={() => setMode('leave')} />}
@@ -178,7 +170,7 @@ export function TaskActionsDialog({ task, open, onClose, onDeleted }: { task: Ta
 
           {mode === 'delete' ? (
             <View style={styles.form}>
-              <View style={styles.warning}><View style={styles.warningIcon}><Icon name="trash" size={21} color={colors.danger} /></View><Text style={styles.warningText}>This permanently removes {affectedIds.size} {affectedIds.size === 1 ? 'task' : 'tasks'} and {commentCount} {commentCount === 1 ? 'comment' : 'comments'}. This can’t be undone.</Text></View>
+              <View style={styles.warning}><View style={styles.warningIcon}><Icon name="trash" size={21} color={colors.danger} /></View><Text style={styles.warningText}>This permanently removes {affectedIds.size} {affectedIds.size === 1 ? 'task' : 'tasks'} and {commentCount} {commentCount === 1 ? 'note' : 'notes'}. This can’t be undone.</Text></View>
               <View style={styles.actions}><Button variant="ghost" onPress={() => setMode('menu')}>Cancel</Button><Button variant="danger" onPress={confirmDelete}>Delete task</Button></View>
             </View>
           ) : null}
