@@ -1,13 +1,16 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const allowedOrigins = new Set([
+  'https://rootnote.expo.app',
+  'https://raminote.expo.app',
   'https://app.rootnote.example',
+  'https://app.raminote.example',
   'http://localhost:8081',
 ]);
 
 function cors(origin: string | null) {
   return {
-    'Access-Control-Allow-Origin': origin && allowedOrigins.has(origin) ? origin : 'https://app.rootnote.example',
+    'Access-Control-Allow-Origin': origin && allowedOrigins.has(origin) ? origin : 'https://rootnote.expo.app',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',

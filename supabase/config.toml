@@ -12,7 +12,7 @@ major_version = 17
 [auth]
 enabled = true
 site_url = "rootnote://sign-in"
-additional_redirect_urls = ["http://localhost:8081/**", "rootnote://**"]
+additional_redirect_urls = ["http://localhost:8081/**", "rootnote://**", "https://rootnote.expo.app/**", "raminote://**", "https://raminote.expo.app/**"]
 minimum_password_length = 12
 
 [auth.email]

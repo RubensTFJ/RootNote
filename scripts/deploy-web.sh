@@ -66,7 +66,7 @@ fi
 if [[ "$DRY_RUN" == true ]]; then
   printf '\nDry run complete. Nothing was exported or deployed.\n'
   printf 'Export: npm run export:web\n'
-  printf 'Deploy: npx --yes eas-cli@latest deploy --prod --non-interactive\n'
+  printf 'Deploy: npx --yes eas-cli@latest deploy --prod --non-interactive --dev-domain rootnote\n'
   exit 0
 fi
 
@@ -79,6 +79,6 @@ printf '\nExporting the current RootNote website...\n'
 npm run export:web
 
 printf '\nUploading RootNote to Expo production hosting...\n'
-npx --yes eas-cli@latest deploy --prod --non-interactive
+npx --yes eas-cli@latest deploy --prod --non-interactive --dev-domain rootnote
 
 printf '\nRootNote is live at https://rootnote.expo.app.\n'
